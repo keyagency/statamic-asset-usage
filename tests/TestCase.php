@@ -146,7 +146,7 @@ abstract class TestCase extends AddonTestCase
             ];
         }
 
-        $blueprint = Blueprint::make($handle)->setContents(['tabs' => ['main' => ['fields' => $fields]]]);
+        $blueprint = Blueprint::make($handle)->setContents(['tabs' => ['main' => ['sections' => [['fields' => $fields]]]]]);
 
         if ($namespace) {
             $blueprint->setNamespace($namespace);
