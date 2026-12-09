@@ -157,15 +157,15 @@ export default {
                 />
 
                 <div
-                    class="pointer-events-none absolute inset-y-0 -ms-px w-0.5 bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.4)]"
-                    :style="{ left: `${position}%` }"
-                >
-                    <span
-                        data-handle
-                        class="pointer-events-auto absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 touch-none rounded-full bg-white px-3 py-2 text-[11px] whitespace-nowrap text-gray-900 shadow"
-                        aria-hidden="true"
-                    >◀ ▶</span>
-                </div>
+                    class="pointer-events-none absolute inset-y-0 w-0.5 bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.4)]"
+                    :style="{ left: `${position}%`, transform: `translateX(-${position}%)` }"
+                />
+                <span
+                    data-handle
+                    class="pointer-events-auto absolute top-1/2 touch-none rounded-full bg-white px-3 py-2 text-[11px] whitespace-nowrap text-gray-900 shadow"
+                    :style="{ left: `${position}%`, transform: `translate(-${position}%, -50%)` }"
+                    aria-hidden="true"
+                >◀ ▶</span>
             </div>
         </div>
     </div>

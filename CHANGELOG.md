@@ -1,5 +1,11 @@
 # Release Notes
 
+## 1.7.2 (2026-12-09)
+
+### What's fixed
+- The comparison on the Compression page no longer flickers in "Fit" mode at some window widths, where scrollbars kept appearing and disappearing. (Thanks @waldemar-p)
+- The handle of the slider no longer sticks out of the image at either end.
+
 ## 1.7.1 (2026-11-18)
 
 ### What's fixed

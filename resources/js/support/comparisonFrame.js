@@ -62,13 +62,13 @@ export default {
 
         /** As tall as the image needs, so a wide banner doesn't sit in a mostly empty frame. */
         frameHeight() {
-            return Math.max(MIN_HEIGHT, Math.min(this.maxHeight, Math.round(this.imageHeight * this.scale) + PADDING))
+            return Math.max(MIN_HEIGHT, Math.min(this.maxHeight, Math.floor(this.imageHeight * this.scale) + PADDING))
         },
 
         imageSize() {
             return {
-                width: `${Math.round(this.imageWidth * this.scale)}px`,
-                height: `${Math.round(this.imageHeight * this.scale)}px`,
+                width: `${Math.floor(this.imageWidth * this.scale)}px`,
+                height: `${Math.floor(this.imageHeight * this.scale)}px`,
             }
         },
 
