@@ -5,7 +5,7 @@ const MAX_POLL_FAILURES = 5
  * Checks a status URL every few seconds, one request at a time, and gives up
  * after a few failures in a row rather than polling forever. `key` is the
  * data property that holds the interval. The component provides
- * errorMessage(), which turns a failed request into the toast's text.
+ * errorMessage(), which turns a failed request into the toast's message.
  */
 export default {
     methods: {

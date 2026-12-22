@@ -32,14 +32,16 @@ export function formatBytes(bytes) {
     return `${number} ${units[unit]}`
 }
 
-const HTML_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
-
 /**
- * For text that contains something users control, such as a file name, on
- * its way into a toast: Statamic's toasts render their message as HTML.
+ * For text that contains something users control, such as a file name, on its
+ * way into a toast. Statamic renders a toast's message as HTML before 6.44.3
+ * and as plain text since, but takes an element as it is in every version.
  */
-export function escapeHtml(text) {
-    return String(text).replace(/[&<>"']/g, char => HTML_ENTITIES[char])
+export function toastText(text) {
+    const element = document.createElement('span')
+    element.textContent = String(text)
+
+    return element
 }
 
 const OPEN = '\u0001'

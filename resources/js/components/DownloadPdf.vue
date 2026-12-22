@@ -1,6 +1,6 @@
 <script>
 import { Button } from '@statamic/cms/ui'
-import { escapeHtml } from '../support/formatting.js'
+import { toastText } from '../support/formatting.js'
 import { joinPdf } from '../support/joinPdf.js'
 
 /** Thumbnails per request, the most ExportController::makeThumbnails() takes. */
@@ -89,7 +89,7 @@ export default {
                     if (!run.stopping) this.save(new Blob([bytes], { type: 'application/pdf' }), filename)
                 }
             } catch (error) {
-                if (!run.stopping) this.$toast.error(escapeHtml(await this.errorMessage(error)))
+                if (!run.stopping) this.$toast.error(toastText(await this.errorMessage(error)))
             }
 
             this.run = null

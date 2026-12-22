@@ -1,5 +1,16 @@
 # Release Notes
 
+## 1.7.3 (2026-12-22)
+
+### What's fixed
+- An asset used in more than 250 places no longer shows as unused once the listed places are gone.
+- Replacing an asset without deleting the original keeps the original's usages that Statamic does not update, such as those in navigations.
+- An asset placed in a draft of a published entry counts as used as soon as the draft is saved.
+- Notifications no longer show characters such as `&` as HTML codes on Statamic 6.44.3 and later.
+
+### Upgrading
+Refresh the usage data once after updating, on the Overview or with `php please asset-usage:index`. Until then, assets in drafts saved before the update can still show as unused, as can originals that were replaced but not deleted.
+
 ## 1.7.2 (2026-12-09)
 
 ### What's fixed

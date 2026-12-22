@@ -74,7 +74,7 @@ vendor/bin/phpunit
 vendor/bin/pint --test
 ```
 
-Tests run against in-memory SQLite via Orchestra Testbench + `Statamic\Testing\AddonTestCase`. CI runs PHPUnit on PHP 8.2–8.5 (including a `--prefer-lowest` job) and Pint. New behaviour needs a test.
+Tests run against in-memory SQLite via Orchestra Testbench + `Statamic\Testing\AddonTestCase`. CI runs PHPUnit on PHP 8.2–8.5 (including a `--prefer-lowest` job and one on Statamic 6.0.0) and Pint. New behaviour needs a test.
 
 A few compression tests need the Imagick extension or the `pngquant` binary and are skipped without them. `vendor/bin/phpunit` runs on whichever `php` comes first in your PATH, which may not be the one with Imagick.
 
@@ -85,7 +85,8 @@ On PHP 8.2 Composer installs Intervention Image v3 (with Glide 3), on newer PHP 
 - Console output is English, always, written as literals in the command itself. It ends up in bug reports, and a diagnostic in the reporter's language is harder to read, not easier.
 - Other user-facing strings live in `lang/{locale}/messages.php` (English, Dutch, German, French, Spanish and Italian). Add keys to every locale and don't inline literals. `TranslationsTest` fails when a locale is missing a key, a plural segment or a placeholder. Related strings are grouped under their own array key (`index`, `filters`, `columns`, `delete`, `compress`, `log`, `export`, `nav`, `errors`, …) rather than prefixed.
 - Config is read through `Support\Settings`, not scattered `config()` calls.
-- Statamic's toasts render their message as HTML. Text users control, such as a file path or a message from the server, goes through `escapeHtml()` from `resources/js/support/formatting.js` before it reaches `$toast`.
+- Statamic's toasts render their message as HTML before 6.44.3 and as plain text since. Text users control, such as a file path or a message from the server, goes through `toastText()` from `resources/js/support/formatting.js` before it reaches `$toast`, which shows it as text in every version.
+- The addon supports every Statamic 6 release. Check that what you use exists in 6.0.0, and handle both where a later version differs.
 - Statamic's own Tailwind utilities outrank the addon's, so a responsive variant can't override a base class core also ships: `flex` with `@xl:block` stays `flex`. Give each property one class per state instead, such as `@max-xl/widget:text-lg @xl/widget:text-2xl`.
 - A new config key needs an update script in `src/UpdateScripts/` that adds it to configs sites have already published. Its `isUpdatingTo()` version has to be the version you tag, or it never runs; AGENTS.md has the details.
 

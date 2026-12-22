@@ -13,10 +13,16 @@ jobs:
       matrix:
         php: ['8.2', '8.3', '8.4', '8.5']
         dependencies: [highest]
+        statamic: ['']
         include:
           - php: '8.2'
             dependencies: lowest
-    name: PHP ${{ matrix.php }} (${{ matrix.dependencies }})
+          # The oldest release the addon supports. Composer refuses versions with
+          # security advisories, so the lowest job never gets down to it.
+          - php: '8.2'
+            dependencies: highest
+            statamic: '6.0.0'
+    name: PHP ${{ matrix.php }} (${{ matrix.statamic && format('Statamic {0}', matrix.statamic) || matrix.dependencies }})
     steps:
       - uses: actions/checkout@v7
 
@@ -25,6 +31,15 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           coverage: none
+
+      # The exception covers only the packages Statamic 6.0.0 needs, in this job only.
+      - name: Require Statamic ${{ matrix.statamic }}
+        if: matrix.statamic
+        env:
+          STATAMIC: ${{ matrix.statamic }}
+        run: |
+          composer config --json policy.advisories.ignore '["statamic/cms", "web-auth/webauthn-lib"]'
+          composer require "statamic/cms:$STATAMIC" --no-update
 
       - name: Install dependencies
         uses: ramsey/composer-install@v4

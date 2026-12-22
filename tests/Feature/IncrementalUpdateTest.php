@@ -180,6 +180,75 @@ class IncrementalUpdateTest extends TestCase
         $this->assertSame(['entry_draft'], $this->typesFor('assets::img/photo.jpg'));
     }
 
+    /** The CP saves a draft of a published entry as a revision, without saving the entry. */
+    #[Test]
+    public function saving_a_draft_of_a_published_entry_records_a_newly_placed_asset()
+    {
+        $this->makeContainer('assets', ['img/photo.jpg']);
+        $entry = $this->publishedEntry();
+        $this->build();
+
+        $this->saveDraft($entry, ['hero' => 'img/photo.jpg']);
+
+        $this->assertSame(['entry_draft'], $this->typesFor('assets::img/photo.jpg'));
+    }
+
+    #[Test]
+    public function saving_a_draft_drops_an_asset_that_was_removed_from_it()
+    {
+        $this->makeContainer('assets', ['img/photo.jpg']);
+        $entry = $this->publishedEntry();
+        $this->build();
+
+        $this->saveDraft($entry, ['hero' => 'img/photo.jpg']);
+        $this->saveDraft($entry, []);
+
+        $this->assertFalse($this->index()->isUsed('assets::img/photo.jpg'));
+    }
+
+    #[Test]
+    public function saving_an_ordinary_revision_records_nothing()
+    {
+        $this->makeContainer('assets', ['img/photo.jpg']);
+        $entry = $this->publishedEntry();
+        $this->build();
+
+        $entry->fresh()->set('hero', 'img/photo.jpg')->makeRevision()->message('a snapshot')->save();
+
+        $this->assertFalse($this->index()->isUsed('assets::img/photo.jpg'));
+    }
+
+    #[Test]
+    public function saving_a_draft_records_nothing_when_drafts_do_not_count()
+    {
+        config(['statamic.asset-usage.include_working_copies' => false]);
+
+        $this->makeContainer('assets', ['img/photo.jpg']);
+        $entry = $this->publishedEntry();
+        $this->build();
+
+        $this->saveDraft($entry, ['hero' => 'img/photo.jpg']);
+
+        $this->assertFalse($this->index()->isUsed('assets::img/photo.jpg'));
+    }
+
+    private function publishedEntry()
+    {
+        config(['statamic.revisions.enabled' => true]);
+
+        $entry = $this->makeEntry('home', ['title' => 'Home']);
+
+        Collection::findByHandle('pages')->revisionsEnabled(true)->save();
+
+        return $entry->fresh();
+    }
+
+    /** What EntriesController::update() does for a published entry with revisions. */
+    private function saveDraft($entry, array $data): void
+    {
+        $entry->fresh()->data(['title' => 'Home'] + $data)->makeWorkingCopy()->save();
+    }
+
     /** An unpublished entry whose working copy holds the given data. */
     private function draftEntry(array $draftData)
     {
@@ -276,6 +345,46 @@ class IncrementalUpdateTest extends TestCase
         Asset::find('assets::img/photo.jpg')->delete();
 
         $this->assertFalse($this->index()->isUsed('assets::img/photo.jpg'));
+    }
+
+    /**
+     * Statamic's Replace action can leave the original in place, and it doesn't
+     * rewrite navs, so the original can still be in use afterwards.
+     */
+    #[Test]
+    public function replacing_an_asset_keeps_the_usages_of_an_original_that_stays()
+    {
+        $this->makeContainer('assets', ['docs/old.pdf', 'docs/new.pdf']);
+        $original = $this->makeAsset('assets', 'docs/old.pdf');
+        $replacement = $this->makeAsset('assets', 'docs/new.pdf');
+
+        $nav = tap(Nav::make()->handle('main')->title('Main'))->save();
+        $nav->makeTree(Site::default()->handle(), [
+            ['id' => 'node-1', 'title' => 'Brochure', 'url' => 'asset::assets::docs/old.pdf'],
+        ])->save();
+        $this->build();
+
+        $replacement->replace($original, false);
+
+        $this->assertSame(['nav'], $this->typesFor('assets::docs/old.pdf'));
+    }
+
+    #[Test]
+    public function replacing_an_asset_drops_the_usages_of_an_original_that_is_deleted()
+    {
+        $this->makeContainer('assets', ['docs/old.pdf', 'docs/new.pdf']);
+        $original = $this->makeAsset('assets', 'docs/old.pdf');
+        $replacement = $this->makeAsset('assets', 'docs/new.pdf');
+
+        $nav = tap(Nav::make()->handle('main')->title('Main'))->save();
+        $nav->makeTree(Site::default()->handle(), [
+            ['id' => 'node-1', 'title' => 'Brochure', 'url' => 'asset::assets::docs/old.pdf'],
+        ])->save();
+        $this->build();
+
+        $replacement->replace($original, true);
+
+        $this->assertFalse($this->index()->isUsed('assets::docs/old.pdf'));
     }
 
     #[Test]

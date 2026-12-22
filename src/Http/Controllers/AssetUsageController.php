@@ -424,7 +424,7 @@ class AssetUsageController extends CpController
             'dimensions' => $asset->isImage() && $asset->width() ? $asset->width().' × '.$asset->height() : null,
             'dpi' => $asset->isImage() ? ImageDensity::for($asset) : null,
             'last_modified' => $asset->lastModified()->diffForHumans(),
-            'count' => count($usages),
+            'count' => $index->countFor($id),
             'usages' => array_map(fn ($usage) => $usage->toArray() + [
                 'type_label' => __('asset-usage::messages.item_type.'.$usage->type),
             ], $usages),

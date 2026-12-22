@@ -28,6 +28,7 @@ use Statamic\Events\LocalizedTermSaved;
 use Statamic\Events\NavTreeDeleted;
 use Statamic\Events\NavTreeSaved;
 use Statamic\Events\RevisionDeleted;
+use Statamic\Events\RevisionSaved;
 use Statamic\Events\SubmissionDeleted;
 use Statamic\Events\SubmissionSaved;
 use Statamic\Events\Subscriber;
@@ -37,6 +38,7 @@ use Statamic\Events\TermDeleted;
 use Statamic\Events\TermSaved;
 use Statamic\Events\UserDeleted;
 use Statamic\Events\UserSaved;
+use Statamic\Facades\Entry;
 
 /**
  * Keeps the usage index in step with content changes, so the asset browser is
@@ -51,6 +53,7 @@ class UpdateUsageIndex extends Subscriber implements ShouldQueue
     protected $listeners = [
         EntrySaved::class => 'handleEntrySaved',
         EntryDeleted::class => 'handleEntryDeleted',
+        RevisionSaved::class => 'handleRevisionSaved',
         RevisionDeleted::class => 'handleRevisionDeleted',
         TermSaved::class => 'handleTermSaved',
         LocalizedTermSaved::class => 'handleLocalizedTermSaved',
@@ -107,24 +110,56 @@ class UpdateUsageIndex extends Subscriber implements ShouldQueue
     }
 
     /**
+     * The CP saves a draft of a published entry as a working copy, without
+     * saving the entry, so no EntrySaved follows.
+     */
+    public function handleRevisionSaved(RevisionSaved $event): void
+    {
+        if (! Settings::scans('entries') || ! $key = $this->draftKey($event->revision)) {
+            return;
+        }
+
+        [$site, $id] = $key;
+
+        // Read again rather than from the event: on a queue the draft can be published or discarded by now.
+        if (($entry = Entry::find($id)) && $draft = Items::fromEntryWorkingCopy($entry)) {
+            $this->update($draft);
+        } else {
+            $this->forgetKeys(Usage::makeItemKey('entry_draft', $id, $site));
+        }
+    }
+
+    /**
      * Publishing or discarding a draft deletes the working copy, but Statamic
      * saves the entry first, so `handleEntrySaved` still sees a draft that is
      * on its way out. The revision's own deletion is the reliable moment.
      */
     public function handleRevisionDeleted(RevisionDeleted $event): void
     {
-        if (! $event->revision->isWorkingCopy()) {
+        if (! $key = $this->draftKey($event->revision)) {
             return;
+        }
+
+        [$site, $id] = $key;
+
+        $this->forgetKeys(Usage::makeItemKey('entry_draft', $id, $site));
+    }
+
+    /**
+     * The entry a working copy belongs to, or null for any other revision.
+     *
+     * @return array{0: string, 1: string}|null site and entry id
+     */
+    private function draftKey($revision): ?array
+    {
+        if (! $revision->isWorkingCopy()) {
+            return null;
         }
 
         // Entry revision keys are `collections/{collection}/{site}/{id}`.
-        $parts = explode('/', $event->revision->key());
+        $parts = explode('/', $revision->key());
 
-        if (count($parts) !== 4 || $parts[0] !== 'collections') {
-            return;
-        }
-
-        $this->forgetKeys(Usage::makeItemKey('entry_draft', $parts[3], $parts[2]));
+        return count($parts) === 4 && $parts[0] === 'collections' ? [$parts[2], $parts[3]] : null;
     }
 
     public function handleTermSaved(TermSaved $event): void
@@ -245,7 +280,12 @@ class UpdateUsageIndex extends Subscriber implements ShouldQueue
     {
         $original = $event->originalAsset;
 
-        if ($original->id() !== $event->newAsset->id()) {
+        /*
+         * An original that stays keeps its usages: Statamic rewrites the content
+         * it can, which patches the index on save, but not navs, form
+         * submissions or plain URLs, and those can still point at it.
+         */
+        if ($original->id() !== $event->newAsset->id() && ! $original->exists()) {
             $this->forgetAssets($original->id());
             $this->forgetKeys(Usage::makeItemKey('asset', $original->id(), null));
         }

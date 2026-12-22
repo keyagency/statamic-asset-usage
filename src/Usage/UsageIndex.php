@@ -9,6 +9,10 @@ use KeyAgency\AssetUsage\Support\Defaults;
  * from item to assets. The reverse map is what makes an incremental update
  * possible. Without it, dropping one entry's contributions would mean walking
  * every asset's usage list.
+ *
+ * The usages are capped per asset, the reverse map isn't. So whether an asset
+ * is used, how often and in which sites comes from the reverse map: a capped
+ * list can run empty while other items still use the asset.
  */
 final class UsageIndex
 {
@@ -18,6 +22,9 @@ final class UsageIndex
     /** @var array<string, string[]> item key => asset ids */
     private array $items = [];
 
+    /** @var array<string, string[]>|null asset id => item keys, built from the reverse map when asked for */
+    private ?array $itemKeys = null;
+
     public function add(string $assetId, Usage $usage): void
     {
         $this->usages[$assetId] ??= [];
@@ -25,6 +32,8 @@ final class UsageIndex
         if (count($this->usages[$assetId]) < Defaults::$maxUsagesPerAsset) {
             $this->usages[$assetId][] = $usage;
         }
+
+        $this->itemKeys = null;
 
         $itemKey = $usage->itemKey();
         $this->items[$itemKey] ??= [];
@@ -70,6 +79,8 @@ final class UsageIndex
         }
 
         unset($this->items[$itemKey]);
+
+        $this->itemKeys = null;
     }
 
     /**
@@ -92,6 +103,8 @@ final class UsageIndex
     {
         unset($this->usages[$assetId]);
 
+        $this->itemKeys = null;
+
         foreach ($this->items as $itemKey => $assetIds) {
             if (($position = array_search($assetId, $assetIds, true)) !== false) {
                 unset($this->items[$itemKey][$position]);
@@ -106,6 +119,9 @@ final class UsageIndex
     }
 
     /**
+     * The usages to show, which is not all of them once an asset is over the
+     * limit. Use countFor() or isUsed() to find out whether it is used.
+     *
      * @return Usage[]
      */
     public function for(string $assetId): array
@@ -113,14 +129,15 @@ final class UsageIndex
         return $this->usages[$assetId] ?? [];
     }
 
+    /** Every field counts as a place. Past the limit only items are known, so there each counts once. */
     public function countFor(string $assetId): int
     {
-        return count($this->usages[$assetId] ?? []);
+        return max(count($this->usages[$assetId] ?? []), count($this->itemKeysFor($assetId)));
     }
 
     public function isUsed(string $assetId): bool
     {
-        return isset($this->usages[$assetId]);
+        return $this->itemKeysFor($assetId) !== [];
     }
 
     /**
@@ -133,9 +150,11 @@ final class UsageIndex
     {
         $sites = [];
 
-        foreach ($this->for($assetId) as $usage) {
-            if (! in_array($usage->site, $sites, true)) {
-                $sites[] = $usage->site;
+        foreach ($this->itemKeysFor($assetId) as $itemKey) {
+            $site = Usage::siteFromItemKey($itemKey);
+
+            if (! in_array($site, $sites, true)) {
+                $sites[] = $site;
             }
         }
 
@@ -147,7 +166,29 @@ final class UsageIndex
      */
     public function usedAssetIds(): array
     {
-        return array_keys($this->usages);
+        return array_keys($this->itemKeys());
+    }
+
+    /** @return string[] */
+    private function itemKeysFor(string $assetId): array
+    {
+        return $this->itemKeys()[$assetId] ?? [];
+    }
+
+    /** @return array<string, string[]> */
+    private function itemKeys(): array
+    {
+        if ($this->itemKeys === null) {
+            $this->itemKeys = [];
+
+            foreach ($this->items as $itemKey => $assetIds) {
+                foreach ($assetIds as $assetId) {
+                    $this->itemKeys[$assetId][] = $itemKey;
+                }
+            }
+        }
+
+        return $this->itemKeys;
     }
 
     public function itemCount(): int

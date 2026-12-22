@@ -3,7 +3,7 @@ import { Head, router } from '@statamic/cms/inertia'
 import { Alert, Button, ButtonGroup, Card, ConfirmationModal, Header, Icon, Text } from '@statamic/cms/ui'
 import CompareSideBySide from '../components/CompareSideBySide.vue'
 import CompareSlider from '../components/CompareSlider.vue'
-import { escapeHtml, formatDate, mark, parts } from '../support/formatting.js'
+import { formatDate, mark, parts, toastText } from '../support/formatting.js'
 
 const BACKGROUNDS = {
     light: '#f4f4f4',
@@ -192,7 +192,7 @@ export default {
                 .post(url, data)
                 .then(response => router.visit(response.data.redirect))
                 .catch(error => {
-                    this.$toast.error(escapeHtml(error.response?.data?.message ?? error.message))
+                    this.$toast.error(toastText(error.response?.data?.message ?? error.message))
                     this.working = false
                 })
                 .finally(() => {

@@ -1,6 +1,6 @@
 <script>
 import { Button, ConfirmationModal } from '@statamic/cms/ui'
-import { escapeHtml, formatBytes, formatDate } from '../support/formatting.js'
+import { formatBytes, formatDate, toastText } from '../support/formatting.js'
 
 /** Images per request: small enough that one request never meets the time limit. */
 const BATCH_SIZE = 3
@@ -126,7 +126,7 @@ export default {
                 }
             } catch (error) {
                 run.failed = true
-                this.$toast.error(escapeHtml(error.response?.data?.message ?? error.message))
+                this.$toast.error(toastText(error.response?.data?.message ?? error.message))
             }
 
             this.finish(run)
@@ -147,7 +147,7 @@ export default {
 
             run.errors
                 .slice(0, MAX_FAILURE_TOASTS)
-                .forEach(error => this.$toast.error(escapeHtml(`${error.path}: ${error.message}`)))
+                .forEach(error => this.$toast.error(toastText(`${error.path}: ${error.message}`)))
 
             const more = run.errors.length - MAX_FAILURE_TOASTS
 

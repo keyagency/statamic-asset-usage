@@ -57,7 +57,7 @@ class AssetUsage extends Fieldtype
         return [
             'indexed' => ! $store->isStale(),
             'building' => $store->isBuilding(),
-            'count' => count($usages),
+            'count' => $store->isStale() ? 0 : $index->countFor($asset->id()),
             'usages' => array_map(fn ($usage) => $usage->toArray(), $usages),
             'siteTitles' => $this->siteTitles(),
             'multisite' => Site::hasMultiple(),

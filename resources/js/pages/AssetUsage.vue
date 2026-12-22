@@ -27,7 +27,7 @@ import RunButton from '../components/RunButton.vue'
 import RunFailure from '../components/RunFailure.vue'
 import DeleteConfirmation from '../components/DeleteConfirmation.vue'
 import { readQuery, writeQuery } from '../support/filterQuery.js'
-import { escapeHtml, formatBytes, formatDate, mark, parts } from '../support/formatting.js'
+import { formatBytes, formatDate, mark, parts, toastText } from '../support/formatting.js'
 import polling from '../support/polling.js'
 import runs from '../support/runs.js'
 
@@ -368,9 +368,9 @@ export default {
                 .then(response => {
                     const errors = Object.values(response.data.errors ?? {})
 
-                    if (response.data.deleted > 0) this.$toast.success(escapeHtml(response.data.message))
+                    if (response.data.deleted > 0) this.$toast.success(toastText(response.data.message))
 
-                    errors.forEach(error => this.$toast.error(escapeHtml(error)))
+                    errors.forEach(error => this.$toast.error(toastText(error)))
 
                     this.load()
                 })
@@ -422,9 +422,9 @@ export default {
             this.reload()
         },
 
-        /** Escaped, because it always ends up in a toast. */
+        /** Always ends up in a toast. */
         errorMessage(error) {
-            return escapeHtml(error.response?.data?.message ?? error.message)
+            return toastText(error.response?.data?.message ?? error.message)
         },
     },
 }

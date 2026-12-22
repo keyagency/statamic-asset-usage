@@ -1,4 +1,4 @@
-import { escapeHtml } from './formatting.js'
+import { toastText } from './formatting.js'
 
 /**
  * Starting, stopping and following the two long runs on the page: the usage
@@ -54,7 +54,7 @@ export default {
             this.$axios
                 .post(url)
                 .then(response => {
-                    this.$toast.success(escapeHtml(response.data.message))
+                    this.$toast.success(toastText(response.data.message))
                     this.updateRun(kind, response.data[kind])
                 })
                 .catch(error => this.$toast.error(this.errorMessage(error)))

@@ -32,6 +32,14 @@ final class Usage
         return $type.'::'.$key.'::'.($site ?? '-');
     }
 
+    /** The site makeItemKey() put at the end, or null for an item without one. */
+    public static function siteFromItemKey(string $itemKey): ?string
+    {
+        $site = substr($itemKey, strrpos($itemKey, '::') + 2);
+
+        return $site === '-' ? null : $site;
+    }
+
     /**
      * The start of every item key of one type whose key begins with
      * `$keyPrefix`, for forgetting a group of items at once.

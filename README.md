@@ -18,7 +18,7 @@ Asset Usage is a Statamic 6 Control Panel addon that shows where each asset is u
 - **Commands** for reporting, deleting and compressing from the command line.
 - **Translations** in English, Dutch, German, French, Spanish and Italian.
 
-Content is read through Statamic's repositories, so the addon works on flat-file sites and on sites using the [Eloquent driver](https://statamic.dev/tips/eloquent-driver).
+Content is read through Statamic's repositories, so the addon works on flat-file sites and on sites using the [Eloquent driver](https://statamic.dev/knowledge-base/tips/storing-content-in-a-database).
 
 ## Installation
 
