@@ -108,8 +108,9 @@ class AssetLog
     /**
      * @param  array  $details  what the asset was before it went: bytes, width, height, usage_count
      * @param  string  $source  where it was deleted, see Source
+     * @param  string|null  $trash  what its file is kept under in the trash, if it is
      */
-    public function recordDeletion(string $id, string $container, string $path, array $details, string $source, $user = null): void
+    public function recordDeletion(string $id, string $container, string $path, array $details, string $source, $user = null, ?string $trash = null): void
     {
         $this->append([
             'type' => self::DELETED,
@@ -124,6 +125,9 @@ class AssetLog
             'source' => $source,
             'at' => now()->toIso8601String(),
             'by' => self::user($user),
+            'trash' => $trash,
+            'restored_at' => null,
+            'restored_by' => null,
         ]);
     }
 
@@ -145,6 +149,14 @@ class AssetLog
         });
     }
 
+    /** Marks one deletion as undone, by the id of its entry. */
+    public function markDeletionRestored(string $entryId, $user = null): void
+    {
+        $this->mutate(fn (array $entries) => array_map(fn (array $entry) => $entry['id'] === $entryId
+            ? array_merge($entry, ['restored_at' => now()->toIso8601String(), 'restored_by' => self::user($user)])
+            : $entry, $entries));
+    }
+
     /**
      * What compressing saved, counting only compressions whose original was
      * not put back.
@@ -164,9 +176,13 @@ class AssetLog
         ];
     }
 
+    /** Entries from before the trash existed have no `restored_at`. */
     public function deletionTotals(?array $entries = null): array
     {
-        $deleted = array_filter($entries ?? $this->entries(), fn (array $entry) => $entry['type'] === self::DELETED);
+        $deleted = array_filter(
+            $entries ?? $this->entries(),
+            fn (array $entry) => $entry['type'] === self::DELETED && ($entry['restored_at'] ?? null) === null
+        );
 
         return [
             'count' => count($deleted),

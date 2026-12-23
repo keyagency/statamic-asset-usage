@@ -48,7 +48,7 @@ class AddScannedTypesToPublishedConfig extends UpdateScript
             return;
         }
 
-        if (! $patched = $this->insert($config, $missing)) {
+        if (! $patched = $this->appendScannedTypes($config, $missing)) {
             $this->console()->warn(sprintf(
                 'Asset Usage could not find the `scanned_types` array in %s. Add these keys yourself, or nothing of theirs is scanned: %s.',
                 $path,
@@ -75,51 +75,5 @@ class AddScannedTypesToPublishedConfig extends UpdateScript
             self::ADDED_TYPES,
             fn (string $type) => preg_match("/'{$type}'\s*=>/", $config) !== 1
         ));
-    }
-
-    /**
-     * Inserted just before the array closes, so the existing entries and
-     * everything around them stay exactly as they were.
-     *
-     * @param  string[]  $missing
-     * @return string|null null when the array can't be located
-     */
-    private function insert(string $config, array $missing): ?string
-    {
-        $lines = explode("\n", $config);
-
-        $start = $this->lineMatching($lines, "/'scanned_types'\s*=>\s*\[\s*$/", 0);
-
-        if ($start === null) {
-            return null;
-        }
-
-        $end = $this->lineMatching($lines, '/^\s*\],\s*$/', $start + 1);
-
-        if ($end === null) {
-            return null;
-        }
-
-        // Match the indentation of the entries already in there.
-        $indent = str_repeat(' ', strlen($lines[$end]) - strlen(ltrim($lines[$end])) + 4);
-
-        return $this->insertBefore($lines, $end, array_map(
-            fn (string $type) => "{$indent}'{$type}' => true,",
-            $missing
-        ));
-    }
-
-    /**
-     * @param  string[]  $lines
-     */
-    private function lineMatching(array $lines, string $pattern, int $from): ?int
-    {
-        for ($i = $from; $i < count($lines); $i++) {
-            if (preg_match($pattern, $lines[$i]) === 1) {
-                return $i;
-            }
-        }
-
-        return null;
     }
 }

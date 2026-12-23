@@ -9,7 +9,7 @@ namespace KeyAgency\AssetUsage\Support;
 final class Settings
 {
     /** Every content type `scanned_types` can switch on or off. */
-    public const SCANNABLE_TYPES = ['entries', 'globals', 'terms', 'navs', 'users', 'assets', 'form_submissions', 'collection_cascades', 'taxonomy_cascades', 'addon_settings', 'blueprints'];
+    public const SCANNABLE_TYPES = ['entries', 'globals', 'terms', 'navs', 'users', 'assets', 'form_submissions', 'collection_cascades', 'taxonomy_cascades', 'addon_settings', 'blueprints', 'templates'];
 
     /**
      * The configured container handles, or null when all containers apply.
@@ -59,6 +59,19 @@ final class Settings
             self::SCANNABLE_TYPES,
             fn (string $type) => self::scans($type)
         ));
+    }
+
+    /**
+     * The folders and files read for `templates`, relative to the project or absolute.
+     *
+     * @return string[]
+     */
+    public static function templatePaths(): array
+    {
+        return array_values(array_filter(array_map(
+            'strval',
+            (array) (config('statamic.asset-usage.template_paths') ?? ['resources'])
+        )));
     }
 
     public static function scansUrls(): bool
@@ -120,6 +133,26 @@ final class Settings
     public static function minimumAgeInDays(): int
     {
         return max(0, (int) config('statamic.asset-usage.minimum_age_in_days', 0));
+    }
+
+    /** How long deleted files are kept: null is forever, 0 is not at all. */
+    public static function trashDays(): ?int
+    {
+        $days = config('statamic.asset-usage.trash_days', 30);
+
+        return $days === null ? null : max(0, (int) $days);
+    }
+
+    /**
+     * What Statamic's own delete action does with an asset that is still used.
+     *
+     * @return string allow, warn or block
+     */
+    public static function assetsInUse(): string
+    {
+        $value = config('statamic.asset-usage.assets_in_use', 'warn');
+
+        return in_array($value, ['allow', 'warn', 'block'], true) ? $value : 'warn';
     }
 
     public static function compressionEnabled(): bool

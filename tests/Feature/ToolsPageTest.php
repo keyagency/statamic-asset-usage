@@ -72,7 +72,7 @@ class ToolsPageTest extends TestCase
         $this->assertSame(2, $response->json('meta.total'));
         $this->assertSame(1, $rows['assets::img/used.jpg']['count']);
         $this->assertSame('Home', $rows['assets::img/used.jpg']['usages'][0]['title']);
-        $this->assertSame('Entry', $rows['assets::img/used.jpg']['usages'][0]['type_label']);
+        $this->assertSame('Pages', $rows['assets::img/used.jpg']['usages'][0]['type_label']);
         $this->assertSame(0, $rows['assets::img/unused.jpg']['count']);
         $this->assertNull($rows['assets::img/unused.jpg']['blocker']);
         $this->assertNotNull($rows['assets::img/used.jpg']['blocker']);

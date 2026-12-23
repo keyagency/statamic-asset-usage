@@ -5,6 +5,7 @@ namespace KeyAgency\AssetUsage\Tests\Unit;
 use KeyAgency\AssetUsage\Tests\TestCase;
 use KeyAgency\AssetUsage\Usage\Containers;
 use KeyAgency\AssetUsage\Usage\ReferenceExtractor;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 class ReferenceExtractorTest extends TestCase
@@ -250,5 +251,100 @@ class ReferenceExtractorTest extends TestCase
         ]);
 
         $this->assertSame([], $found);
+    }
+
+    public static function unusualFileNames(): array
+    {
+        $names = [
+            'space' => 'img/my photo.jpg',
+            'brackets' => 'img/photo-(1).jpg',
+            'space and brackets' => 'img/photo (1).jpg',
+            'square brackets' => 'docs/plan-[v2].pdf',
+            'apostrophe' => "img/bob's.jpg",
+            'ampersand' => 'img/a&b.jpg',
+            'comma' => 'img/a,b.jpg',
+            'accent' => 'img/café.jpg',
+            'percent sign' => 'img/100%.jpg',
+        ];
+
+        $cases = [];
+
+        foreach ($names as $label => $path) {
+            $encoded = implode('/', array_map('rawurlencode', explode('/', $path)));
+            $html = htmlspecialchars($path, ENT_QUOTES);
+
+            $cases["{$label}: assets field"] = [$path, $path];
+            $cases["{$label}: asset id"] = [$path, "assets::{$path}"];
+            $cases["{$label}: link field"] = [$path, "asset::assets::{$path}"];
+            $cases["{$label}: markdown"] = [$path, "Text ![x](statamic://asset::assets::{$path}) and more"];
+            $cases["{$label}: encoded markdown"] = [$path, "Text ![x](statamic://asset::assets::{$encoded}) and more"];
+            $cases["{$label}: bard html"] = [$path, "<a href=\"statamic://asset::assets::{$html}\">x</a>"];
+            $cases["{$label}: url"] = [$path, "<img src=\"/assets/{$path}\" alt=\"x\">"];
+            $cases["{$label}: encoded url"] = [$path, "<img src='/assets/{$encoded}' alt='x'>"];
+            $cases["{$label}: escaped html url"] = [$path, "<img src=\"/assets/{$html}\" alt=\"x\">"];
+            $cases["{$label}: url with a fragment"] = [$path, "/assets/{$path}#page=2"];
+            $cases["{$label}: url with a query"] = [$path, "/assets/{$path}?v=2"];
+            $cases["{$label}: url at the end of a sentence"] = [$path, "See https://example.com/assets/{$path}."];
+            $cases["{$label}: url in json"] = [$path, json_encode(['src' => "/assets/{$path}"], JSON_UNESCAPED_UNICODE)];
+        }
+
+        return $cases;
+    }
+
+    #[Test]
+    #[DataProvider('unusualFileNames')]
+    public function it_finds_file_names_with_unusual_characters(string $path, string $value)
+    {
+        $found = $this->extractor([$path, 'img/other.jpg'])->extract(['field' => $value]);
+
+        $this->assertSame(["assets::{$path}"], $this->ids($found));
+    }
+
+    #[Test]
+    public function it_takes_the_longest_file_name_that_exists()
+    {
+        $extractor = $this->extractor(['img/photo', 'img/photo.jpg', 'img/photo.jpg.webp']);
+
+        $this->assertSame(['assets::img/photo.jpg.webp'], $this->ids($extractor->extract(['a' => '/assets/img/photo.jpg.webp'])));
+        $this->assertSame(['assets::img/photo.jpg'], $this->ids($extractor->extract(['a' => 'asset::assets::img/photo.jpg'])));
+    }
+
+    #[Test]
+    public function it_ignores_a_missing_file_whose_name_starts_like_an_existing_one()
+    {
+        $extractor = $this->extractor(['img/photo', 'img/photo.jp']);
+
+        $this->assertSame([], $extractor->extract([
+            'a' => '/assets/img/photo-2.jpg',
+            'b' => 'asset::assets::img/photo.jpg',
+            'c' => '/assets/img/photo/deleted.jpg',
+        ]));
+    }
+
+    #[Test]
+    public function it_finds_every_reference_in_one_string()
+    {
+        $found = $this->extractor(['img/a (1).jpg', 'img/b.jpg', 'docs/c.pdf'])->extract([
+            'body' => '![a](statamic://asset::assets::img/a (1).jpg) <img srcset="/assets/img/b.jpg 1x, /assets/docs/c.pdf 2x">',
+        ]);
+
+        $this->assertSame(['assets::docs/c.pdf', 'assets::img/a (1).jpg', 'assets::img/b.jpg'], $this->ids($found));
+    }
+
+    #[Test]
+    public function it_finds_an_asset_in_a_field_named_like_a_structural_key()
+    {
+        $found = $this->extractor()->extract([
+            'id' => 'img/photo.jpg',
+            'type' => 'asset::assets::docs/report.pdf',
+        ]);
+
+        $this->assertSame(['assets::docs/report.pdf', 'assets::img/photo.jpg'], $this->ids($found));
+    }
+
+    #[Test]
+    public function a_set_handle_is_not_a_reference()
+    {
+        $this->assertSame([], $this->extractor(['gallery'])->extract(['blocks' => [['id' => 'gallery', 'type' => 'gallery']]]));
     }
 }

@@ -114,7 +114,21 @@ final class Unused
         }
 
         if ($count = $this->index->countFor($asset->id())) {
-            return __('asset-usage::messages.errors.asset_is_used', ['count' => $count], $locale);
+            return trans_choice('asset-usage::messages.errors.asset_is_used', $count, ['count' => $count], $locale);
+        }
+
+        return $this->protection($asset, $locale);
+    }
+
+    /**
+     * Why this asset has to stay even when nothing uses it, or null when it
+     * doesn't. Also what a copy that is still used has to pass before its
+     * references move to another file.
+     */
+    public function protection(Asset $asset, ?string $locale = null): ?string
+    {
+        if ($this->unusableReason) {
+            return __("asset-usage::messages.errors.{$this->unusableReason}", [], $locale);
         }
 
         if ($this->isIgnored($asset->path())) {

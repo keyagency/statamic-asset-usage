@@ -8,6 +8,7 @@ use KeyAgency\AssetUsage\Tests\TestCase;
 use KeyAgency\AssetUsage\Usage\IndexBuilder;
 use KeyAgency\AssetUsage\Usage\IndexStore;
 use PHPUnit\Framework\Attributes\Test;
+use Statamic\Facades\Blink;
 use Statamic\Facades\Blueprint;
 use Statamic\Facades\Collection;
 use Statamic\Facades\Fieldset;
@@ -18,6 +19,7 @@ use Statamic\Facades\Site;
 use Statamic\Facades\Taxonomy;
 use Statamic\Facades\Term;
 use Statamic\Facades\User;
+use Statamic\Facades\UserGroup;
 
 class IndexBuilderTest extends TestCase
 {
@@ -538,5 +540,118 @@ class IndexBuilderTest extends TestCase
 
         $this->assertTrue($index->isUsed('assets::img/global.jpg'));
         $this->assertTrue($index->isUsed('assets::img/nav.jpg'));
+    }
+
+    #[Test]
+    public function it_records_an_image_on_a_form_field_option()
+    {
+        $this->makeContainer('assets', ['img/a.jpg', 'img/b.jpg']);
+
+        Form::make('survey')->title('Survey')->save();
+        Blueprint::make('survey')->setNamespace('forms')->setContents(['tabs' => ['main' => ['sections' => [['fields' => [[
+            'handle' => 'pick',
+            'field' => ['type' => 'image_choice', 'options' => [
+                ['key' => 'a', 'label' => 'A', 'image' => 'assets::img/a.jpg'],
+                ['key' => 'b', 'label' => 'B', 'image' => ['img/b.jpg']],
+            ]],
+        ]]]]]]])->save();
+
+        $index = $this->build();
+
+        $this->assertSame('blueprint', $index->for('assets::img/a.jpg')[0]->type);
+        $this->assertSame('pick.options.a', $index->for('assets::img/a.jpg')[0]->field);
+        $this->assertTrue($index->isUsed('assets::img/b.jpg'));
+    }
+
+    /** Statamic stores the preview relative to the folder it is set to use. */
+    #[Test]
+    public function it_records_the_preview_image_of_a_set()
+    {
+        config(['statamic.assets.set_preview_images' => ['container' => 'assets', 'folder' => 'set-previews']]);
+
+        $this->makeContainer('assets', ['set-previews/hero.jpg', 'hero.jpg']);
+
+        Fieldset::make('blocks')->setContents(['title' => 'Blocks', 'fields' => [[
+            'handle' => 'blocks',
+            'field' => ['type' => 'replicator', 'sets' => ['main' => ['sets' => ['hero' => [
+                'display' => 'Hero',
+                'image' => 'hero.jpg',
+                'fields' => [],
+            ]]]]],
+        ]]])->save();
+
+        $index = $this->build();
+
+        $this->assertSame('blocks.hero', $index->for('assets::set-previews/hero.jpg')[0]->field);
+        $this->assertFalse($index->isUsed('assets::hero.jpg'));
+    }
+
+    #[Test]
+    public function it_records_set_previews_without_a_folder()
+    {
+        config(['statamic.assets.set_preview_images' => 'assets']);
+
+        $this->makeContainer('assets', ['hero.jpg']);
+
+        // Sets without a group, as Statamic stored them before groups existed.
+        Fieldset::make('blocks')->setContents(['title' => 'Blocks', 'fields' => [[
+            'handle' => 'blocks',
+            'field' => ['type' => 'bard', 'sets' => ['hero' => ['image' => 'hero.jpg', 'fields' => []]]],
+        ]]])->save();
+
+        $this->assertTrue($this->build()->isUsed('assets::hero.jpg'));
+    }
+
+    #[Test]
+    public function it_records_an_asset_on_a_user_group()
+    {
+        $this->makeContainer('assets', ['img/logo.jpg']);
+
+        UserGroup::make()->handle('team')->title('Team')->data(['logo' => 'img/logo.jpg'])->save();
+
+        $usage = $this->build()->for('assets::img/logo.jpg')[0];
+
+        $this->assertSame('user_group', $usage->type);
+        $this->assertSame('Team', $usage->title);
+        $this->assertSame('logo', $usage->field);
+    }
+
+    #[Test]
+    public function it_records_an_asset_set_as_a_default_in_the_user_group_blueprint()
+    {
+        $this->makeContainer('assets', ['img/group-default.jpg']);
+
+        $this->makeBlueprint(null, 'user_group', ['logo' => 'img/group-default.jpg']);
+
+        $usage = $this->build()->for('assets::img/group-default.jpg')[0];
+
+        $this->assertSame('blueprint', $usage->type);
+        $this->assertSame(cp_route('blueprints.user-groups.edit'), $usage->editUrl);
+    }
+
+    #[Test]
+    public function user_groups_are_left_out_together_with_users()
+    {
+        config(['statamic.asset-usage.scanned_types.users' => false]);
+
+        $this->makeContainer('assets', ['img/logo.jpg']);
+        UserGroup::make()->handle('team')->data(['logo' => 'img/logo.jpg'])->save();
+
+        $this->assertFalse($this->build()->isUsed('assets::img/logo.jpg'));
+    }
+
+    #[Test]
+    public function an_index_from_before_a_change_in_what_is_recognised_is_out_of_date()
+    {
+        $this->makeContainer('assets', ['img/photo.jpg']);
+        $this->build();
+
+        $store = new IndexStore;
+        $this->assertFalse($store->isStale());
+
+        File::put($store->path(), json_encode(['version' => 1] + json_decode(File::get($store->path()), true)));
+        Blink::flush();
+
+        $this->assertTrue((new IndexStore)->isStale());
     }
 }

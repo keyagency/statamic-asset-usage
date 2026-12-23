@@ -1,20 +1,24 @@
 <script>
 import { Head, router } from '@statamic/cms/inertia'
-import { Badge, Button, ButtonGroup, Card, Header, Icon, Pagination, Panel, PanelFooter, Text } from '@statamic/cms/ui'
+import { Badge, Button, ButtonGroup, Card, Icon, Pagination, Panel, PanelFooter } from '@statamic/cms/ui'
+import AboutFooter from '../components/AboutFooter.vue'
 import CompressionTotals from '../components/CompressionTotals.vue'
+import PageHeader from '../components/PageHeader.vue'
 import PageTabs from '../components/PageTabs.vue'
-import { formatBytes, formatDate, formattingLocale } from '../support/formatting.js'
+import Text from '../components/Text.vue'
+import { formatBytes, formatDate, formattingLocale, toastText } from '../support/formatting.js'
 
 export default {
     components: {
+        AboutFooter,
         Badge,
         Button,
         ButtonGroup,
         Card,
         CompressionTotals,
         Head,
-        Header,
         Icon,
+        PageHeader,
         PageTabs,
         Pagination,
         Panel,
@@ -30,8 +34,15 @@ export default {
         compressionTotals: Object,
         deletionTotals: Object,
         logUrl: String,
+        restoreUrl: String,
         usageUrl: String,
         compressionPageUrl: String,
+        duplicatesUrl: String,
+        missingUrl: String,
+    },
+
+    data() {
+        return { restoring: null }
     },
 
     computed: {
@@ -79,6 +90,19 @@ export default {
                 : __('asset-usage::messages.log.restored_on_unknown', { date })
         },
 
+        restore(entry) {
+            this.restoring = entry.id
+
+            this.$axios
+                .post(this.restoreUrl, { id: entry.id })
+                .then(response => this.$toast.success(toastText(response.data.message)))
+                .catch(error => this.$toast.error(toastText(error.response?.data?.message ?? error.message)))
+                .finally(() => {
+                    this.restoring = null
+                    router.reload()
+                })
+        },
+
         filter(type) {
             router.get(this.logUrl, type === 'all' ? {} : { type }, { preserveScroll: true })
         },
@@ -94,9 +118,9 @@ export default {
     <div>
         <Head :title="__('asset-usage::messages.log.title')" />
 
-        <Header :title="__('asset-usage::messages.nav_title')" :icon="icon" />
+        <PageHeader :icon="icon" />
 
-        <PageTabs current="log" :usage-url="usageUrl" :compression-url="compressionPageUrl" :log-url="logUrl" />
+        <PageTabs current="log" :usage-url="usageUrl" :compression-url="compressionPageUrl" :duplicates-url="duplicatesUrl" :missing-url="missingUrl" :log-url="logUrl" />
 
         <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div class="space-y-1 text-sm text-gray-600 dark:text-gray-400">
@@ -231,6 +255,21 @@ export default {
                                         <Icon name="alert-warning-exclamation-mark" class="size-3.5" />
                                         <span v-text="__n('asset-usage::messages.log.still_used', entry.usage_count, { count: entry.usage_count })" />
                                     </div>
+                                    <div v-if="entry.restored_at" class="text-gray-600 dark:text-gray-400" v-text="restoredText(entry)" />
+                                    <div
+                                        v-if="entry.kept_until"
+                                        class="text-xs text-gray-500 dark:text-gray-400"
+                                        v-text="__('asset-usage::messages.log.kept_until', { date: date(entry.kept_until) })"
+                                    />
+                                    <Button
+                                        v-if="entry.restorable"
+                                        class="mt-1.5"
+                                        size="sm"
+                                        :disabled="restoring !== null"
+                                        :text="__('asset-usage::messages.log.restore')"
+                                        :aria-label="`${__('asset-usage::messages.log.restore')}: ${entry.path}`"
+                                        @click="restore(entry)"
+                                    />
                                 </template>
                             </td>
                         </tr>
@@ -248,5 +287,7 @@ export default {
                 />
             </PanelFooter>
         </Panel>
+
+        <AboutFooter />
     </div>
 </template>

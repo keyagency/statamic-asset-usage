@@ -268,7 +268,7 @@ class ExportController extends CpController
         $compression = $request->input('compression');
         $search = trim((string) $request->input('search'));
 
-        if ($view === 'usage' && in_array($usage, ['used', 'unused'], true)) {
+        if ($view === 'usage' && in_array($usage, self::USAGES, true)) {
             $filters[] = ['label' => __('asset-usage::messages.filters.usage'), 'value' => __("asset-usage::messages.filters.{$usage}")];
         }
 
@@ -323,7 +323,7 @@ class ExportController extends CpController
 
         $query = array_filter([
             'search' => trim((string) $request->input('search')),
-            'usage' => $view === 'usage' && in_array($request->input('usage'), ['used', 'unused'], true) ? $request->input('usage') : null,
+            'usage' => $view === 'usage' && in_array($request->input('usage'), self::USAGES, true) ? $request->input('usage') : null,
             'compression' => $view === 'compression' && $request->input('compression') !== 'all' ? $request->input('compression') : null,
             'container' => $request->input('container'),
             'site' => $request->input('site'),

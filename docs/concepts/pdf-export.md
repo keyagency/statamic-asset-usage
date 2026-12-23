@@ -1,0 +1,22 @@
+# PDF export
+
+The Overview and the Compression page as a PDF, under `src/Export/` and `ExportController`.
+
+## What it lists
+
+- **The PDF lists exactly what the list does.** `Http\Controllers\Concerns\ListsAssets` holds the filtering and sorting (`listedIds()`) for both `AssetUsageController::assets()` and the export; don't give the export a filter of its own. Its `findEnabledAsset()` is what the delete endpoints and the thumbnail batch use to refuse an id outside the enabled containers. `ExportController::prepare()` applies each page's own filters and drops the other's, and on the Overview refuses (409) without usable usage data, for the same reason `Unused` is handed an `$unusableReason`.
+- The filters, sort and page are in the URL (`support/filterQuery.js`), written with `history.replaceState(history.state, …)` so Inertia's state on the entry survives and the back button leaves the page. `ExportController::overviewUrl()` builds the same URL for the link in the PDF; change one, change the other.
+
+## How it is made
+
+- Like "Compress all", the run is driven by the page (`components/DownloadPdf.vue`): `export/thumbnails` lists the images in the PDF that have no thumbnail yet and how many parts the PDF has, the page posts the images back a few at a time, then fetches the PDF part by part (`?part=`) and joins the parts into one file (`support/joinPdf.js`). Fetched, not linked: Statamic's `Button` turns an `href` into an Inertia `Link`, which can't take a file.
+- dompdf lays out a table as a whole, which grows faster than the rows do (one table of 1,000 rows: 12 s, 690 MB). The view splits the rows into tables of 50 with a width on every header cell but the name, which keeps them lined up: 1,000 rows take about 4.5 s and 260 MB, 2,000 about 11 s and 420 MB. dompdf ignores `table-layout: fixed` and `<col>` widths, which is why the widths sit on the header cells.
+- Even split up, a document grows faster than its rows (measured again: 1,000 rows 11 s and 186 MB, 2,000 rows 30 s and 333 MB), so the server makes the PDF in parts of `PART_ROWS` (500), one request each, up to `MAX_ROWS` (10,000), which the PDF says at the top when more match. Only the first part has the header (`Report::$continued`); the total and size it shows count every match. The page joins the parts with pdf-lib, loaded as a chunk of its own on the first download, and numbers the pages across them, which no part can: dompdf doesn't number pages any more. The chunk is imported relatively, without preload dependencies, because addon assets are served from `/vendor/…/build/` while the Laravel plugin's `base` is `/build/`; check that after changing the Vite config. pdf-lib and its dependencies are listed with their licenses in `THIRD-PARTY-NOTICES.md`; update it when they change. The limits are read through `static::` so `PdfExportTest` can lower them with a subclass.
+- For the PDF, `raiseLimits()` lifts memory and time to what Statamic gives Glide, and that lasts for the rest of the PHP process, so `PdfExportTest` puts `memory_limit` back in `tearDown()`. Making thumbnails lifts only the time (`raiseTimeLimit()`): Statamic's memory limit for Glide is none at all by default, and without a limit the GD check in `Thumbnails` would let an image of any size be decoded (`making_thumbnails_leaves_the_memory_limit_alone`).
+- The header names Key Agency with its logo, `resources/images/key-agency.jpg` (160 px, from the Statamic Marketplace avatar), passed in as a data URI by `Pdf` like the thumbnails.
+- dompdf is required at `^3.1.6`: the 3.1 releases before it have security advisories, which current Composer refuses to install anyway, so `--prefer-lowest` lands on 3.1.6 too.
+
+## Thumbnails
+
+- **`Thumbnails`** keeps a 72 px JPEG at quality 50 per file version (`Analyzer::version()`), with the size and quality in the file name so changing either makes new ones, in `storage/statamic/asset-usage/thumbnails/`, made through `ImageManagers::glide()` with the same header check before decoding as the compressor. `KeepCompressionDataWithAssets` deletes them with their asset and on a rename. They go into the PDF as data URIs because `Pdf` runs dompdf with remote files and PHP off, and file names are user content; keep it that way.
+- A thumbnail batch that fails is skipped rather than ending the run: those images get their extension in the PDF. Ending it would make the PDF impossible for that list, since the same image fails again on every try.

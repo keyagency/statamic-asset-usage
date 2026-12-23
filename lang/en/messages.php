@@ -7,6 +7,7 @@ return [
 
     'loading' => 'Loading…',
     'field_label' => 'Field',
+    'line_label' => 'Line',
     'all_sites' => 'All sites',
 
     'column_label' => 'Used',
@@ -17,14 +18,16 @@ return [
     'no_results' => 'No assets match these filters.',
     'no_containers' => 'No asset containers are enabled for this addon.',
 
-    'not_scanned' => '"Unused" means no reference was found in the content that gets scanned. Templates, Glide URLs and data an addon keeps in its own store are not visible here, so check those before deleting.',
+    'not_scanned' => '"Unused" means no reference was found in the content and templates that get scanned. Files that a template shows through a whole folder, file names it puts together itself, Glide URLs and data an addon keeps in its own store are not visible here, so check those before deleting.',
 
-    'disclaimer' => 'Deleting assets is permanent and happens at your own risk. Keep a backup of your files. The author accepts no liability for lost files or any other damage arising from the use of this addon.',
+    'disclaimer' => 'Deleting, merging and compressing files happens at your own risk. Keep a backup of your files and content. The author accepts no liability for lost files or any other damage arising from the use of this addon.',
     'made_by' => 'Made by',
 
     'nav' => [
         'usage' => 'Overview',
         'compression' => 'Compression',
+        'duplicates' => 'Duplicates',
+        'missing' => 'Missing files',
         'log' => 'Log',
     ],
 
@@ -32,6 +35,7 @@ return [
         'group' => 'Asset Usage',
         'view' => 'View asset usage',
         'delete' => 'Delete unused assets',
+        'duplicates' => 'Delete duplicate files',
         'compress' => 'Compress images',
         'log' => 'View log',
     ],
@@ -72,9 +76,22 @@ return [
         'all' => 'All assets',
         'used' => 'Used',
         'unused' => 'Unused',
+        'missing_alt' => 'Used without alt text',
         'container' => 'Container',
         'all_sites' => 'All sites',
         'search_placeholder' => 'Search by path…',
+    ],
+
+    'alt' => [
+        'instructions' => 'Images that are used but have no alt text. Describe what an image shows. Is it only there for its looks, such as a background, a line or an icon next to a text? Then mark it as decorative: the alt text stays empty on purpose and the image leaves this list.',
+        'label' => 'Alt text of :path',
+        'placeholder' => 'Describe what the image shows',
+        'save' => 'Save',
+        'saved' => 'Saved',
+        'decorative' => 'Mark as decorative',
+        'decorative_tooltip' => 'For images that add no information. The alt text stays empty on purpose, so screen readers can skip the image.',
+        'is_decorative' => 'Decorative, no alt text needed',
+        'undo' => 'Undo',
     ],
 
     'columns' => [
@@ -97,15 +114,19 @@ return [
         'confirm' => '{1} This permanently deletes the file. This cannot be undone.|[2,*] This permanently deletes the files. This cannot be undone.',
         'success' => '{1} 1 asset deleted|[2,*] :count assets deleted',
         'none' => 'Nothing was deleted.',
+        'confirm_trash' => '{1} The file moves to the trash. It can be restored from the log for :days days.|[2,*] The files move to the trash. They can be restored from the log for :days days.',
+        'confirm_trash_forever' => '{1} The file moves to the trash. It can be restored from the log.|[2,*] The files move to the trash. They can be restored from the log.',
+        'skipped' => '{1} :path was not deleted. :reason|[2,*] :count assets were not deleted, including :path. :reason',
     ],
 
     'item_type' => [
         'entry' => 'Entry',
         'entry_draft' => 'Draft',
-        'global' => 'Global set',
+        'global' => 'Globals',
         'term' => 'Taxonomy term',
         'nav' => 'Navigation',
         'user' => 'User',
+        'user_group' => 'User group',
         'asset' => 'Asset',
         'form_submission' => 'Form submission',
         'collection' => 'Collection defaults',
@@ -113,6 +134,7 @@ return [
         'addon_settings' => 'Addon settings',
         'blueprint' => 'Blueprint',
         'fieldset' => 'Fieldset',
+        'template' => 'Template',
     ],
 
     'compress' => [
@@ -211,7 +233,7 @@ return [
         'no_saving_tooltip' => 'Saving this image again would not make it any smaller.',
         'view' => 'View',
         'compressed_badge' => 'Compressed',
-        'already_compressed' => 'This image has already been compressed with the current settings. Compressing it again would only make it a little smaller each time while losing quality.',
+        'already_compressed' => 'This image has already been compressed. Compressing it again would make it only slightly smaller each time, at the cost of quality.',
         'confirm_file' => ':file: :before → :after',
         'editor_not_analyzed' => 'Not analysed yet. New images are analysed right after uploading.',
         'selected' => 'Compress selected',
@@ -231,6 +253,45 @@ return [
         'all_file_changed' => 'The file on the disk differs from what Statamic has on record, so it was left alone.',
     ],
 
+    'duplicates' => [
+        'intro' => 'Files with the same contents within one container. Keep one file and delete the others. Content that uses a deleted file will use the file you keep.',
+        'scanning' => 'Comparing files: :done of :count',
+        'retry' => 'Try again',
+        'empty' => 'No duplicates found.',
+        'summary' => '{1} 1 duplicate file, :size|[2,*] :count duplicate files, :size together',
+        'unreadable' => '{1} 1 file could not be read and is left out.|[2,*] :count files could not be read and are left out.',
+        'files' => '{1} :count file, :size|[2,*] :count files, :size each',
+        'alt' => 'Alt text: :text',
+        'choose' => 'Which file do you want to keep?',
+        'remove' => 'Delete',
+        'keep' => 'Keep',
+        'no_usage' => 'Refresh the usage data on the Overview page before you delete duplicates.',
+        'moves' => '{1} The 1 place that uses it will use :path instead.|[2,*] The :count places that use it will use :path instead.',
+        'stays' => 'This file stays.',
+        'stays_moves' => '{1} This file stays and will also be used in the 1 place that uses another file now.|[2,*] This file stays and will also be used in the :count places that use another file now.',
+        'trashed' => 'This file goes to the trash.',
+        'deleted' => 'This file is permanently deleted.',
+        'unused' => 'It is not used anywhere.',
+        'merge' => '{1} Delete the other file|[2,*] Delete the :count other files',
+        'merge_page' => 'Delete all duplicates on this page',
+        'confirm_title' => '{1} Delete 1 duplicate file?|[2,*] Delete :count duplicate files?',
+        'confirm' => 'Files still used in a place that has to be changed by hand, such as a navigation or a template, are not deleted.',
+        'confirm_links' => 'Links from outside this site to a deleted file stop working.',
+        'progress' => 'Deleting duplicates: :done of :count',
+        'done' => '{1} 1 duplicate file deleted.|[2,*] :count duplicate files deleted.',
+        'fixed' => '{1} This file cannot be deleted: it is used in 1 place that has to be changed by hand. Refresh the usage data after changing it.|[2,*] This file cannot be deleted: it is used in :count places that have to be changed by hand. Refresh the usage data after changing them.',
+        'still_used' => '{1} This file is still used in 1 place that has to be changed by hand, so it was not deleted.|[2,*] This file is still used in :count places that have to be changed by hand, so it was not deleted.',
+        'kept' => '{1} 1 file was not deleted. The reason is shown with the file.|[2,*] :count files were not deleted. The reason is shown with each file.',
+    ],
+    'missing' => [
+        'intro' => 'References in your content and templates to files that do not exist. Open the item to choose another file or remove the reference. This page does not change anything.',
+        'progress' => 'Checking your content: :done of about :count items',
+        'progress_count' => '{1} Checking your content: 1 item|[2,*] Checking your content: :count items',
+        'empty' => 'No references to missing files found.',
+        'summary' => '{1} 1 missing file|[2,*] :count missing files',
+        'elsewhere' => 'There is a file with the same name:',
+        'again' => 'Check again',
+    ],
     'log' => [
         'title' => 'Log',
         'view' => 'View log',
@@ -271,6 +332,9 @@ return [
         'restored_on_unknown' => 'Restored on :date',
         'missing' => 'No longer exists',
         'empty' => 'Nothing has been logged yet.',
+        'restore' => 'Restore',
+        'file_restored' => 'The file has been restored.',
+        'kept_until' => 'In the trash until :date',
     ],
 
     'export' => [
@@ -307,13 +371,28 @@ return [
         'failed' => 'The numbers could not be loaded.',
     ],
 
+    'in_use' => [
+        'single' => '{1} This asset is still used in 1 place:|[2,*] This asset is still used in :count places:',
+        'several' => '{1} 1 of these assets is still used:|[2,*] :count of these assets are still used:',
+        'more' => 'and :count more',
+        'blocked' => 'Assets that are still used cannot be deleted.',
+    ],
     'errors' => [
         'stale_index' => 'The usage data is out of date. Refresh it before deleting anything.',
-        'no_usage_data' => 'There is no usage data yet, so nothing is known to be unused. Refresh it before deleting anything.',
-        'asset_is_used' => 'This asset is used in :count places and was not deleted.',
+        'no_usage_data' => 'There is no usage data yet, so it is not known which assets are unused. Refresh it before deleting anything.',
+        'asset_is_used' => '{1} This asset is used in 1 place and was not deleted.|[2,*] This asset is used in :count places and was not deleted.',
         'asset_ignored' => 'This asset is protected by the `ignore` config and was not deleted.',
         'asset_too_new' => 'This asset was uploaded less than :days days ago and was not deleted.',
+        'not_identical' => 'These files are no longer the same, so nothing was changed.',
+        'busy' => 'Files are being deleted or restored right now. Try again in a moment.',
         'asset_missing' => 'That asset no longer exists.',
+        'delete_cancelled' => 'The deletion was cancelled by the site or another addon.',
+        'save_cancelled' => 'The change was not saved: it was cancelled by the site or another addon.',
+        'trash_failed' => 'The file could not be moved to the trash and was not deleted.',
+        'trash_missing' => 'This file is no longer in the trash.',
+        'trash_container_missing' => 'The container of this file no longer exists or is not enabled for this addon.',
+        'trash_path_taken' => 'There is another file at this path. Rename or delete it first.',
+        'trash_restore_failed' => 'The file could not be restored. It is still in the trash.',
     ],
 
 ];

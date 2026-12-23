@@ -7,6 +7,7 @@ return [
 
     'loading' => 'Laden…',
     'field_label' => 'Veld',
+    'line_label' => 'Regel',
     'all_sites' => 'Alle sites',
 
     'column_label' => 'Gebruikt',
@@ -17,14 +18,16 @@ return [
     'no_results' => 'Geen assets voor deze filters.',
     'no_containers' => 'Er zijn geen asset containers ingeschakeld voor deze addon.',
 
-    'not_scanned' => '"Niet gebruikt" betekent dat er geen verwijzing is gevonden in de gescande content. Templates, Glide-URL\'s en data die een addon in een eigen opslag bewaart zijn hier niet zichtbaar, dus controleer die voordat je verwijdert.',
+    'not_scanned' => '"Niet gebruikt" betekent dat er geen verwijzing is gevonden in de gescande content en templates. Bestanden die een template via een hele map toont, bestandsnamen die het zelf samenstelt, Glide-URL\'s en data die een addon in een eigen opslag bewaart zijn hier niet zichtbaar, dus controleer die voordat je verwijdert.',
 
-    'disclaimer' => 'Assets verwijderen is definitief en gebeurt op eigen risico. Zorg voor een back-up van je bestanden. De maker aanvaardt geen aansprakelijkheid voor verloren bestanden of andere schade door het gebruik van deze addon.',
+    'disclaimer' => 'Bestanden verwijderen, samenvoegen en comprimeren gebeurt op eigen risico. Zorg voor een back-up van je bestanden en content. De maker aanvaardt geen aansprakelijkheid voor verloren bestanden of andere schade door het gebruik van deze addon.',
     'made_by' => 'Gemaakt door',
 
     'nav' => [
         'usage' => 'Overzicht',
         'compression' => 'Comprimeren',
+        'duplicates' => 'Dubbele bestanden',
+        'missing' => 'Ontbrekende bestanden',
         'log' => 'Logboek',
     ],
 
@@ -32,6 +35,7 @@ return [
         'group' => 'Assetgebruik',
         'view' => 'Assetgebruik bekijken',
         'delete' => 'Ongebruikte assets verwijderen',
+        'duplicates' => 'Dubbele bestanden verwijderen',
         'compress' => 'Afbeeldingen comprimeren',
         'log' => 'Logboek bekijken',
     ],
@@ -72,9 +76,22 @@ return [
         'all' => 'Alle assets',
         'used' => 'Gebruikt',
         'unused' => 'Ongebruikt',
+        'missing_alt' => 'Gebruikt zonder alt-tekst',
         'container' => 'Container',
         'all_sites' => 'Alle sites',
         'search_placeholder' => 'Zoek op pad…',
+    ],
+
+    'alt' => [
+        'instructions' => 'Afbeeldingen die gebruikt worden, maar geen alt-tekst hebben. Beschrijf wat er op een afbeelding staat. Is die alleen voor de sier, zoals een achtergrond, een lijn of een icoon naast een tekst? Markeer die dan als decoratief: de alt-tekst blijft bewust leeg en de afbeelding verdwijnt uit deze lijst.',
+        'label' => 'Alt-tekst van :path',
+        'placeholder' => 'Beschrijf wat er op de afbeelding staat',
+        'save' => 'Opslaan',
+        'saved' => 'Opgeslagen',
+        'decorative' => 'Markeren als decoratief',
+        'decorative_tooltip' => 'Voor afbeeldingen die geen informatie toevoegen. De alt-tekst blijft bewust leeg, zodat schermlezers de afbeelding kunnen overslaan.',
+        'is_decorative' => 'Decoratief, geen alt-tekst nodig',
+        'undo' => 'Ongedaan maken',
     ],
 
     'columns' => [
@@ -97,15 +114,19 @@ return [
         'confirm' => '{1} Hiermee wordt het bestand definitief verwijderd. Dit kun je niet ongedaan maken.|[2,*] Hiermee worden de bestanden definitief verwijderd. Dit kun je niet ongedaan maken.',
         'success' => '{1} 1 asset verwijderd|[2,*] :count assets verwijderd',
         'none' => 'Er is niets verwijderd.',
+        'confirm_trash' => '{1} Het bestand gaat naar de prullenbak. Je kunt het :days dagen terugzetten vanuit het logboek.|[2,*] De bestanden gaan naar de prullenbak. Je kunt ze :days dagen terugzetten vanuit het logboek.',
+        'confirm_trash_forever' => '{1} Het bestand gaat naar de prullenbak. Je kunt het terugzetten vanuit het logboek.|[2,*] De bestanden gaan naar de prullenbak. Je kunt ze terugzetten vanuit het logboek.',
+        'skipped' => '{1} :path is niet verwijderd. :reason|[2,*] :count assets zijn niet verwijderd, waaronder :path. :reason',
     ],
 
     'item_type' => [
         'entry' => 'Entry',
         'entry_draft' => 'Concept',
-        'global' => 'Global set',
+        'global' => 'Globals',
         'term' => 'Taxonomieterm',
         'nav' => 'Navigatie',
         'user' => 'Gebruiker',
+        'user_group' => 'Gebruikersgroep',
         'asset' => 'Asset',
         'form_submission' => 'Formulierinzending',
         'collection' => 'Collectie-standaardwaarden',
@@ -113,6 +134,7 @@ return [
         'addon_settings' => 'Addon-instellingen',
         'blueprint' => 'Blueprint',
         'fieldset' => 'Fieldset',
+        'template' => 'Template',
     ],
 
     'compress' => [
@@ -124,7 +146,7 @@ return [
         'not_analyzed_tooltip' => 'Nieuwe en vervangen afbeeldingen worden automatisch geanalyseerd na het uploaden. Bestaande afbeeldingen analyseer je met de knop "Analyseer compressie".',
         'below_threshold_tooltip' => 'Comprimeren wordt voorgesteld vanaf :threshold% kleiner.',
         'too_large' => 'Te groot',
-        'too_large_tooltip' => 'Deze afbeelding (:width × :height px) is te groot om met GD te verwerken binnen het geheugenlimiet van deze server. Verhoog memory_limit of zet Glide op de Imagick-driver.',
+        'too_large_tooltip' => 'Deze afbeelding (:width × :height px) is te groot om met GD te verwerken binnen de geheugenlimiet van deze server. Verhoog memory_limit of zet Glide op de Imagick-driver.',
         'unsupported' => 'Niet ondersteund',
         'failed' => 'Analyse mislukt',
         'analyze' => 'Analyseer compressie',
@@ -211,7 +233,7 @@ return [
         'no_saving_tooltip' => 'Opnieuw opslaan maakt deze afbeelding niet kleiner.',
         'view' => 'Bekijken',
         'compressed_badge' => 'Gecomprimeerd',
-        'already_compressed' => 'Deze afbeelding is al gecomprimeerd met de huidige instellingen. Opnieuw comprimeren maakt hem telkens maar iets kleiner en kost steeds wat kwaliteit.',
+        'already_compressed' => 'Deze afbeelding is al gecomprimeerd. Opnieuw comprimeren maakt hem telkens maar iets kleiner en kost steeds wat kwaliteit.',
         'confirm_file' => ':file: :before → :after',
         'editor_not_analyzed' => 'Nog niet geanalyseerd. Nieuwe afbeeldingen worden direct na het uploaden geanalyseerd.',
         'selected' => 'Selectie comprimeren',
@@ -231,6 +253,45 @@ return [
         'all_file_changed' => 'Het bestand op de schijf wijkt af van wat Statamic ervan weet, dus het is overgeslagen.',
     ],
 
+    'duplicates' => [
+        'intro' => 'Bestanden met dezelfde inhoud binnen één container. Behoud één bestand en verwijder de andere. Content die een verwijderd bestand gebruikt, gebruikt daarna het bestand dat je behoudt.',
+        'scanning' => 'Bestanden vergelijken: :done van :count',
+        'retry' => 'Opnieuw proberen',
+        'empty' => 'Geen dubbele bestanden gevonden.',
+        'summary' => '{1} 1 dubbel bestand, :size|[2,*] :count dubbele bestanden, samen :size',
+        'unreadable' => '{1} 1 bestand kon niet worden gelezen en is weggelaten.|[2,*] :count bestanden konden niet worden gelezen en zijn weggelaten.',
+        'files' => '{1} :count bestand, :size|[2,*] :count bestanden, elk :size',
+        'alt' => 'Alt-tekst: :text',
+        'choose' => 'Welk bestand wil je behouden?',
+        'remove' => 'Verwijderen',
+        'keep' => 'Behouden',
+        'no_usage' => 'Controleer het gebruik opnieuw op de pagina Overzicht voordat je dubbele bestanden verwijdert.',
+        'moves' => '{1} De 1 plek die het gebruikt, gebruikt daarna :path.|[2,*] De :count plekken die het gebruiken, gebruiken daarna :path.',
+        'stays' => 'Dit bestand blijft.',
+        'stays_moves' => '{1} Dit bestand blijft en wordt ook gebruikt op de 1 plek die nu een ander bestand gebruikt.|[2,*] Dit bestand blijft en wordt ook gebruikt op de :count plekken die nu een ander bestand gebruiken.',
+        'trashed' => 'Dit bestand gaat naar de prullenbak.',
+        'deleted' => 'Dit bestand wordt definitief verwijderd.',
+        'unused' => 'Het wordt nergens gebruikt.',
+        'merge' => '{1} Het andere bestand verwijderen|[2,*] De :count andere bestanden verwijderen',
+        'merge_page' => 'Alle dubbele bestanden op deze pagina verwijderen',
+        'confirm_title' => '{1} 1 dubbel bestand verwijderen?|[2,*] :count dubbele bestanden verwijderen?',
+        'confirm' => 'Bestanden die nog gebruikt worden op een plek die je met de hand moet aanpassen, zoals een navigatie of een template, worden niet verwijderd.',
+        'confirm_links' => 'Links van buiten deze site naar een verwijderd bestand werken niet meer.',
+        'progress' => 'Dubbele bestanden verwijderen: :done van :count',
+        'done' => '{1} 1 dubbel bestand verwijderd.|[2,*] :count dubbele bestanden verwijderd.',
+        'fixed' => '{1} Dit bestand kan niet weg: het wordt gebruikt op 1 plek die je met de hand moet aanpassen. Controleer daarna het gebruik opnieuw.|[2,*] Dit bestand kan niet weg: het wordt gebruikt op :count plekken die je met de hand moet aanpassen. Controleer daarna het gebruik opnieuw.',
+        'still_used' => '{1} Dit bestand wordt nog gebruikt op 1 plek die je met de hand moet aanpassen en is daarom niet verwijderd.|[2,*] Dit bestand wordt nog gebruikt op :count plekken die je met de hand moet aanpassen en is daarom niet verwijderd.',
+        'kept' => '{1} 1 bestand is niet verwijderd. De reden staat bij het bestand.|[2,*] :count bestanden zijn niet verwijderd. De reden staat bij elk bestand.',
+    ],
+    'missing' => [
+        'intro' => 'Verwijzingen in je content en templates naar bestanden die niet bestaan. Open het item om een ander bestand te kiezen of de verwijzing weg te halen. Deze pagina wijzigt zelf niets.',
+        'progress' => 'Content controleren: :done van ongeveer :count items',
+        'progress_count' => '{1} Content controleren: 1 item|[2,*] Content controleren: :count items',
+        'empty' => 'Geen verwijzingen naar ontbrekende bestanden gevonden.',
+        'summary' => '{1} 1 ontbrekend bestand|[2,*] :count ontbrekende bestanden',
+        'elsewhere' => 'Er is een bestand met dezelfde naam:',
+        'again' => 'Opnieuw controleren',
+    ],
     'log' => [
         'title' => 'Logboek',
         'view' => 'Bekijk logboek',
@@ -271,6 +332,9 @@ return [
         'restored_on_unknown' => 'Teruggezet op :date',
         'missing' => 'Bestaat niet meer',
         'empty' => 'Er is nog niets gelogd.',
+        'restore' => 'Terugzetten',
+        'file_restored' => 'Het bestand is teruggezet.',
+        'kept_until' => 'In de prullenbak tot :date',
     ],
 
     'export' => [
@@ -298,7 +362,7 @@ return [
     ],
 
     'widget' => [
-        'unused' => '{0} ongebruikte assets|{1} ongebruikt asset|[2,*] ongebruikte assets',
+        'unused' => '{0} ongebruikte assets|{1} ongebruikte asset|[2,*] ongebruikte assets',
         'total' => '{0} van :total assets|{1} van :total asset|[2,*] van :total assets',
         'compressible' => '{0} afbeeldingen kunnen kleiner|{1} afbeelding kan kleiner|[2,*] afbeeldingen kunnen kleiner',
         'savable' => ':size samen',
@@ -307,13 +371,28 @@ return [
         'failed' => 'De cijfers konden niet worden geladen.',
     ],
 
+    'in_use' => [
+        'single' => '{1} Deze asset wordt nog op 1 plek gebruikt:|[2,*] Deze asset wordt nog op :count plekken gebruikt:',
+        'several' => '{1} 1 van deze assets wordt nog gebruikt:|[2,*] :count van deze assets worden nog gebruikt:',
+        'more' => 'en nog :count',
+        'blocked' => 'Assets die nog in gebruik zijn, kunnen niet worden verwijderd.',
+    ],
     'errors' => [
         'stale_index' => 'De gebruiksgegevens zijn verouderd. Controleer opnieuw voordat je iets verwijdert.',
-        'no_usage_data' => 'Er zijn nog geen gebruiksgegevens, dus van niets is bekend dat het ongebruikt is. Controleer eerst voordat je iets verwijdert.',
-        'asset_is_used' => 'Deze asset wordt op :count plekken gebruikt en is niet verwijderd.',
+        'no_usage_data' => 'Er zijn nog geen gebruiksgegevens, dus het is niet bekend welke assets ongebruikt zijn. Controleer het gebruik voordat je iets verwijdert.',
+        'asset_is_used' => '{1} Deze asset wordt op 1 plek gebruikt en is niet verwijderd.|[2,*] Deze asset wordt op :count plekken gebruikt en is niet verwijderd.',
         'asset_ignored' => 'Deze asset is beschermd via de `ignore`-config en is niet verwijderd.',
         'asset_too_new' => 'Deze asset is minder dan :days dagen geleden geüpload en is niet verwijderd.',
+        'not_identical' => 'Deze bestanden zijn niet meer gelijk, dus er is niets gewijzigd.',
+        'busy' => 'Er worden op dit moment bestanden verwijderd of teruggezet. Probeer het zo opnieuw.',
         'asset_missing' => 'Die asset bestaat niet meer.',
+        'delete_cancelled' => 'Het verwijderen is geannuleerd door de site of een andere addon.',
+        'save_cancelled' => 'De wijziging is niet opgeslagen: de site of een andere addon heeft dit geannuleerd.',
+        'trash_failed' => 'Het bestand kon niet naar de prullenbak en is niet verwijderd.',
+        'trash_missing' => 'Dit bestand staat niet meer in de prullenbak.',
+        'trash_container_missing' => 'De container van dit bestand bestaat niet meer of is niet ingeschakeld voor deze addon.',
+        'trash_path_taken' => 'Er staat een ander bestand op dit pad. Hernoem of verwijder dat eerst.',
+        'trash_restore_failed' => 'Het bestand kon niet worden teruggezet. Het staat nog in de prullenbak.',
     ],
 
 ];

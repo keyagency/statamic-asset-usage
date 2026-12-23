@@ -1,0 +1,10 @@
+# Duplicates
+
+`src/Duplicates/` and `DuplicatesController`: files with the same contents within one container. Only within one, because a field takes its assets from a single container, so a reference can't move to a file in another.
+
+- **`Duplicates`** reads only files that share their size with another one, and `DuplicateStore` (`duplicates.json`) keeps each hash with the file version, so a file is read once. The page repeats `scan` (a few seconds each) until everything is read. A file that can't be read is recorded without a hash, or the scan would never finish; a new visit tries it again.
+- **`Merger`** handles one copy per request. It hashes both files again first, because the list can be old, and lets Statamic move the references by calling `UpdateAssetReferences::handleReplaced()` directly: the listener can be queued or switched off (`update_references`). What that covers differs per version (working copies since 6.6.0) and is less than the index sees, so the content is read again afterwards and **a copy that is still used stays**, with the reason. Don't delete on the word of that listener.
+- An alt text, focal point or other detail that only the copy has goes to the kept file first (`Merger::completeDetails()`). When a listener cancels that save, the merge stops with a `MergeFailed` before any reference moves.
+- Merging has a permission of its own (`delete duplicate assets`): unlike deleting unused assets it deletes files that are in use and changes content.
+- `Merger::fixed()` counts the usages in a place Statamic never changes (a navigation, a template). Such a file is suggested as the one to keep and can't be picked for deletion on the page, which says why. A plain URL in an entry only shows after trying. The page tells per file what happens to it (`support/duplicates.js`), and the confirmation repeats that for every file it covers.
+- `Unused::protection()` is the part of `blocker()` that has nothing to do with usage (`ignore`, `minimum_age_in_days`). It runs before any reference moves.

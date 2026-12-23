@@ -1,16 +1,22 @@
 <script>
-import { Text } from '@statamic/cms/ui'
+import Text from './Text.vue'
 
 export default {
     components: { Text },
+
+    props: {
+        /** For pages that say whether an asset is used. */
+        notScanned: Boolean,
+    },
 }
 </script>
 
 <template>
     <div class="mt-6 border-t border-gray-200 pt-4 text-center dark:border-gray-700">
         <Text
+            v-if="notScanned"
             as="p"
-            class="mx-auto max-w-2xl"
+            class="mx-auto mb-2 max-w-2xl"
             size="sm"
             variant="subtle"
             :text="__('asset-usage::messages.not_scanned')"
@@ -18,7 +24,7 @@ export default {
 
         <Text
             as="p"
-            class="mx-auto mt-2 max-w-2xl"
+            class="mx-auto max-w-2xl"
             size="sm"
             variant="subtle"
             :text="__('asset-usage::messages.disclaimer')"

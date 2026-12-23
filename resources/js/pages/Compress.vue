@@ -1,8 +1,10 @@
 <script>
 import { Head, router } from '@statamic/cms/inertia'
-import { Alert, Button, ButtonGroup, Card, ConfirmationModal, Header, Icon, Text } from '@statamic/cms/ui'
+import { Alert, Button, ButtonGroup, Card, ConfirmationModal, Header, Icon } from '@statamic/cms/ui'
+import AboutFooter from '../components/AboutFooter.vue'
 import CompareSideBySide from '../components/CompareSideBySide.vue'
 import CompareSlider from '../components/CompareSlider.vue'
+import Text from '../components/Text.vue'
 import { formatDate, mark, parts, toastText } from '../support/formatting.js'
 
 const BACKGROUNDS = {
@@ -12,7 +14,7 @@ const BACKGROUNDS = {
 }
 
 export default {
-    components: { Alert, Button, ButtonGroup, Card, CompareSideBySide, CompareSlider, ConfirmationModal, Head, Header, Icon, Text },
+    components: { AboutFooter, Alert, Button, ButtonGroup, Card, CompareSideBySide, CompareSlider, ConfirmationModal, Head, Header, Icon, Text },
 
     props: {
         icon: String,
@@ -390,6 +392,8 @@ export default {
                 />
             </div>
         </Card>
+
+        <AboutFooter />
 
         <ConfirmationModal
             :open="confirming"

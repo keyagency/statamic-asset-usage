@@ -37,6 +37,8 @@ use Statamic\Events\TaxonomySaved;
 use Statamic\Events\TermDeleted;
 use Statamic\Events\TermSaved;
 use Statamic\Events\UserDeleted;
+use Statamic\Events\UserGroupDeleted;
+use Statamic\Events\UserGroupSaved;
 use Statamic\Events\UserSaved;
 use Statamic\Facades\Entry;
 
@@ -64,6 +66,8 @@ class UpdateUsageIndex extends Subscriber implements ShouldQueue
         NavTreeDeleted::class => 'handleNavTreeDeleted',
         UserSaved::class => 'handleUserSaved',
         UserDeleted::class => 'handleUserDeleted',
+        UserGroupSaved::class => 'handleUserGroupSaved',
+        UserGroupDeleted::class => 'handleUserGroupDeleted',
         SubmissionSaved::class => 'handleSubmissionSaved',
         SubmissionDeleted::class => 'handleSubmissionDeleted',
         AssetSaved::class => 'handleAssetSaved',
@@ -235,6 +239,26 @@ class UpdateUsageIndex extends Subscriber implements ShouldQueue
     public function handleUserDeleted(UserDeleted $event): void
     {
         $this->forgetKeys(Usage::makeItemKey('user', $event->user->id(), null));
+    }
+
+    public function handleUserGroupSaved(UserGroupSaved $event): void
+    {
+        if (! Settings::scans('users')) {
+            return;
+        }
+
+        $group = $event->group;
+
+        if (($original = $group->originalHandle()) && $original !== $group->handle()) {
+            $this->forgetKeys(Usage::makeItemKey('user_group', $original, null));
+        }
+
+        $this->update(Items::fromUserGroup($group));
+    }
+
+    public function handleUserGroupDeleted(UserGroupDeleted $event): void
+    {
+        $this->forgetKeys(Usage::makeItemKey('user_group', $event->group->handle(), null));
     }
 
     public function handleSubmissionSaved(SubmissionSaved $event): void

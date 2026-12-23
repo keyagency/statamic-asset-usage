@@ -5,6 +5,7 @@ namespace KeyAgency\AssetUsage\Listeners;
 use Illuminate\Events\Dispatcher;
 use KeyAgency\AssetUsage\Log\AssetLog;
 use KeyAgency\AssetUsage\Log\Source;
+use KeyAgency\AssetUsage\Trash\Trash;
 use KeyAgency\AssetUsage\Usage\Containers;
 use KeyAgency\AssetUsage\Usage\IndexStore;
 use Statamic\Events\AssetDeleted;
@@ -79,6 +80,7 @@ class LogAssetDeletion
             $details,
             Source::current(),
             User::current(),
+            Trash::current(),
         );
     }
 

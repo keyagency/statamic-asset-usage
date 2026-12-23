@@ -33,17 +33,10 @@ final class ItemUsageUpdater
             return;
         }
 
-        $extracted = [];
-
-        foreach ($items as $item) {
-            $extracted[] = [$item, $this->extractor()->extract($item->data)];
-        }
-
-        $this->store->mutate(function (UsageIndex $index) use ($extracted) {
-            foreach ($extracted as [$item, $found]) {
-                $index->put($item, $found);
-            }
-        });
+        $this->store->change(array_map(
+            fn (Item $item) => IndexChanges::put($item, $item->references($this->extractor())),
+            $items
+        ));
     }
 
     public function forget(string ...$itemKeys): void
@@ -52,11 +45,7 @@ final class ItemUsageUpdater
             return;
         }
 
-        $this->store->mutate(function (UsageIndex $index) use ($itemKeys) {
-            foreach ($itemKeys as $itemKey) {
-                $index->forget($itemKey);
-            }
-        });
+        $this->store->change(array_map(IndexChanges::forget(...), $itemKeys));
     }
 
     /**
@@ -69,11 +58,7 @@ final class ItemUsageUpdater
             return;
         }
 
-        $this->store->mutate(function (UsageIndex $index) use ($prefixes) {
-            foreach ($prefixes as $prefix) {
-                $index->forgetPrefix($prefix);
-            }
-        });
+        $this->store->change(array_map(IndexChanges::forgetPrefix(...), $prefixes));
     }
 
     /**
@@ -86,11 +71,7 @@ final class ItemUsageUpdater
             return;
         }
 
-        $this->store->mutate(function (UsageIndex $index) use ($assetIds) {
-            foreach ($assetIds as $assetId) {
-                $index->forgetAsset($assetId);
-            }
-        });
+        $this->store->change(array_map(IndexChanges::forgetAsset(...), $assetIds));
     }
 
     /**

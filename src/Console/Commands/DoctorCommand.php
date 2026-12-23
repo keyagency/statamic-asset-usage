@@ -11,9 +11,11 @@ use KeyAgency\AssetUsage\Compression\ImageManagers;
 use KeyAgency\AssetUsage\Compression\Requirements;
 use KeyAgency\AssetUsage\Support\Run;
 use KeyAgency\AssetUsage\Support\Settings;
+use KeyAgency\AssetUsage\Trash\Trash;
 use KeyAgency\AssetUsage\Usage\Containers;
 use KeyAgency\AssetUsage\Usage\IndexStore;
 use KeyAgency\AssetUsage\Usage\Reference;
+use KeyAgency\AssetUsage\Usage\Templates;
 use Statamic\Console\RunsInPlease;
 use Statamic\Facades\Asset;
 use Statamic\Support\Str;
@@ -55,7 +57,9 @@ class DoctorCommand extends Command
         $this->components->twoColumnDetail('Queue connection', (string) config('queue.default'));
         $this->components->twoColumnDetail('Stache watcher', config('statamic.stache.watcher') ? 'on' : 'off (listings are cached)');
         $this->components->twoColumnDetail('Scanned types', implode(', ', Settings::scannedTypes()));
+        $this->reportTemplates();
         $this->reportUnconfiguredTypes();
+        $this->reportTrash();
         $this->reportCompression();
         $this->newLine();
 
@@ -115,6 +119,23 @@ class DoctorCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    private function reportTrash(): void
+    {
+        ['files' => $files, 'bytes' => $bytes] = (new Trash)->totals();
+        $days = Settings::trashDays();
+
+        $this->components->twoColumnDetail('Trash', sprintf(
+            '%d files, %s (%s)',
+            $files,
+            Str::fileSizeForHumans($bytes, 1),
+            match ($days) {
+                null => 'kept forever',
+                0 => 'off',
+                default => "kept for {$days} days",
+            },
+        ));
     }
 
     /**
@@ -188,6 +209,13 @@ class DoctorCommand extends Command
             return $process->isSuccessful() ? '('.trim($process->getOutput()).')' : '';
         } catch (Throwable) {
             return '';
+        }
+    }
+
+    private function reportTemplates(): void
+    {
+        if (Settings::scans('templates')) {
+            $this->components->twoColumnDetail('Templates', sprintf('%d files in %s', iterator_count(Templates::files()), implode(', ', Settings::templatePaths()) ?: 'no folders'));
         }
     }
 

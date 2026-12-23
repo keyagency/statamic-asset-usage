@@ -5,7 +5,7 @@
  * in the PDF is built the same way (ExportController::overviewUrl()).
  */
 
-const USAGES = ['all', 'used', 'unused']
+const USAGES = ['all', 'used', 'unused', 'missing_alt']
 const COMPRESSIONS = ['all', 'compressible', 'compressed']
 const ORDERS = ['asc', 'desc']
 

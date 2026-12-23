@@ -132,8 +132,8 @@ class UpdateScriptTest extends TestCase
 
         $config = $this->scannedTypes();
 
-        $this->assertSame(Settings::SCANNABLE_TYPES, array_keys($config['scanned_types']));
-        $this->assertSame(array_fill_keys(Settings::SCANNABLE_TYPES, true), $config['scanned_types']);
+        $this->assertEqualsCanonicalizing(Settings::SCANNABLE_TYPES, array_keys($config['scanned_types']));
+        $this->assertEquals(array_fill_keys(Settings::SCANNABLE_TYPES, true), $config['scanned_types']);
 
         // Everything else in the file survived untouched.
         $this->assertSame($config['containers'], '*');

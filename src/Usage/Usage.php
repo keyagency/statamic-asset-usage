@@ -2,6 +2,9 @@
 
 namespace KeyAgency\AssetUsage\Usage;
 
+use Statamic\Facades\Collection;
+use Statamic\Facades\Taxonomy;
+
 /**
  * One place where one asset is used: which item, in which site, and in which
  * field. Stored in the index and handed to the CP as-is.
@@ -15,6 +18,8 @@ final class Usage
         public readonly string $title,
         public readonly ?string $editUrl,
         public readonly string $field,
+        /** The handle of the collection or taxonomy an entry or a term belongs to. */
+        public readonly ?string $group = null,
     ) {}
 
     /**
@@ -49,6 +54,30 @@ final class Usage
         return $type.'::'.$keyPrefix;
     }
 
+    /** The collection or taxonomy where there is one, because that says more than "Entry". */
+    public function typeLabel(): string
+    {
+        $type = __('asset-usage::messages.item_type.'.$this->type);
+
+        $group = match (true) {
+            $this->group === null => null,
+            $this->type === 'term' => Taxonomy::findByHandle($this->group)?->title(),
+            default => Collection::findByHandle($this->group)?->title(),
+        };
+
+        if (! $group) {
+            return $type;
+        }
+
+        return __($group).($this->type === 'entry_draft' ? ", {$type}" : '');
+    }
+
+    /** What the lists in the CP show. The label isn't stored, so it follows the language and a renamed collection. */
+    public function toDisplayArray(): array
+    {
+        return [...$this->toArray(), 'type_label' => $this->typeLabel()];
+    }
+
     public function toArray(): array
     {
         return [
@@ -58,6 +87,7 @@ final class Usage
             'title' => $this->title,
             'url' => $this->editUrl,
             'field' => $this->field,
+            'group' => $this->group,
         ];
     }
 
@@ -70,6 +100,7 @@ final class Usage
             title: $usage['title'] ?? '',
             editUrl: $usage['url'] ?? null,
             field: $usage['field'] ?? '',
+            group: $usage['group'] ?? null,
         );
     }
 }

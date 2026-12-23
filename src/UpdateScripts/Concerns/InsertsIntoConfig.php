@@ -22,6 +22,70 @@ trait InsertsIntoConfig
         return implode("\n", [$head, ...$insert, ...array_slice($lines, $index)]);
     }
 
+    /**
+     * Adds a setting, comment block and all, as the last one in the file.
+     *
+     * @return string|null null when the array `return [` opens isn't closed on a line of its own
+     */
+    private function appendSetting(string $config, string $block): ?string
+    {
+        $lines = explode("\n", $config);
+
+        for ($i = count($lines) - 1; $i >= 0; $i--) {
+            if (preg_match('/^\];\s*$/', $lines[$i]) === 1) {
+                return $this->insertBefore($lines, $i, explode("\n", $block));
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Adds types to `scanned_types`, just before the array closes, so the
+     * existing entries and everything around them stay exactly as they were.
+     *
+     * @param  string[]  $missing
+     * @return string|null null when the array can't be located
+     */
+    private function appendScannedTypes(string $config, array $missing): ?string
+    {
+        $lines = explode("\n", $config);
+
+        $start = $this->lineMatching($lines, "/'scanned_types'\s*=>\s*\[\s*$/", 0);
+
+        if ($start === null) {
+            return null;
+        }
+
+        $end = $this->lineMatching($lines, '/^\s*\],\s*$/', $start + 1);
+
+        if ($end === null) {
+            return null;
+        }
+
+        // Match the indentation of the entries already in there.
+        $indent = str_repeat(' ', strlen($lines[$end]) - strlen(ltrim($lines[$end])) + 4);
+
+        return $this->insertBefore($lines, $end, array_map(
+            fn (string $type) => "{$indent}'{$type}' => true,",
+            $missing
+        ));
+    }
+
+    /**
+     * @param  string[]  $lines
+     */
+    private function lineMatching(array $lines, string $pattern, int $from): ?int
+    {
+        for ($i = $from; $i < count($lines); $i++) {
+            if (preg_match($pattern, $lines[$i]) === 1) {
+                return $i;
+            }
+        }
+
+        return null;
+    }
+
     /** Adds a comma after the last token, unless that is one already or opens the array. */
     private function withTrailingComma(string $code): string
     {

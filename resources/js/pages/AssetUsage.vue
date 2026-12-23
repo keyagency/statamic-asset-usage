@@ -1,15 +1,6 @@
 <script>
 import { Head } from '@statamic/cms/inertia'
-import {
-    Alert,
-    Button,
-    Card,
-    Header,
-    Pagination,
-    Panel,
-    PanelFooter,
-    Text,
-} from '@statamic/cms/ui'
+import { Alert, Button, Card, Pagination, Panel, PanelFooter } from '@statamic/cms/ui'
 import AboutFooter from '../components/AboutFooter.vue'
 import AssetFilters, { ANY_SITE } from '../components/AssetFilters.vue'
 import AssetRow from '../components/AssetRow.vue'
@@ -22,10 +13,12 @@ import DownloadPdf from '../components/DownloadPdf.vue'
 import IndexAlerts from '../components/IndexAlerts.vue'
 import ListSkeleton from '../components/ListSkeleton.vue'
 import MarkedText from '../components/MarkedText.vue'
+import PageHeader from '../components/PageHeader.vue'
 import PageTabs from '../components/PageTabs.vue'
 import RunButton from '../components/RunButton.vue'
 import RunFailure from '../components/RunFailure.vue'
 import DeleteConfirmation from '../components/DeleteConfirmation.vue'
+import Text from '../components/Text.vue'
 import { readQuery, writeQuery } from '../support/filterQuery.js'
 import { formatBytes, formatDate, mark, parts, toastText } from '../support/formatting.js'
 import polling from '../support/polling.js'
@@ -47,10 +40,10 @@ export default {
         DeletionTotals,
         DownloadPdf,
         Head,
-        Header,
         IndexAlerts,
         ListSkeleton,
         MarkedText,
+        PageHeader,
         PageTabs,
         Pagination,
         RunButton,
@@ -66,15 +59,19 @@ export default {
         view: { type: String, default: 'usage' },
         usageUrl: String,
         compressionPageUrl: String,
+        duplicatesUrl: String,
+        missingUrl: String,
         icon: String,
         multisite: Boolean,
         canDelete: Boolean,
+        trashDays: { type: Number, default: null },
         assetsUrl: String,
         rebuildUrl: String,
         stopUrl: String,
         statusUrl: String,
         destroyUrl: String,
         destroyUnusedUrl: String,
+        altUrl: String,
         containers: Array,
         sites: Array,
         compressionEnabled: Boolean,
@@ -159,6 +156,10 @@ export default {
 
         compresses() {
             return this.canCompress && this.view === 'compression'
+        },
+
+        editsAltTexts() {
+            return this.view === 'usage' && this.filters.usage === 'missing_alt'
         },
 
         selects() {
@@ -349,36 +350,52 @@ export default {
             this.confirmingAllUnused = false
         },
 
-        destroy() {
-            if (this.confirmingAllUnused) {
-                this.send(this.$axios.delete(this.destroyUnusedUrl, { params: this.requestParams }))
+        /** A request that runs out of time hands back the ids it didn't get to; those go in the next one. */
+        async destroy() {
+            if (!this.confirming && !this.confirmingAllUnused) return
 
-                return
-            }
+            const remove = ids => this.$axios.delete(this.destroyUrl, { data: { ids } })
+            const errors = {}
+            let deleted = 0
 
-            if (!this.confirming) return
-
-            this.send(this.$axios.delete(this.destroyUrl, { data: { ids: this.confirming.map(asset => asset.id) } }))
-        },
-
-        send(request) {
             this.deleting = true
 
-            request
-                .then(response => {
-                    const errors = Object.values(response.data.errors ?? {})
+            try {
+                let response = await (this.confirmingAllUnused
+                    ? this.$axios.delete(this.destroyUnusedUrl, { params: this.requestParams })
+                    : remove(this.confirming.map(asset => asset.id)))
 
-                    if (response.data.deleted > 0) this.$toast.success(toastText(response.data.message))
+                for (;;) {
+                    deleted += response.data.deleted
+                    Object.assign(errors, response.data.errors)
 
-                    errors.forEach(error => this.$toast.error(toastText(error)))
+                    if (!response.data.remaining?.length) break
 
-                    this.load()
-                })
-                .catch(error => this.$toast.error(this.errorMessage(error)))
-                .finally(() => {
-                    this.deleting = false
-                    this.closeConfirmation()
-                })
+                    response = await remove(response.data.remaining)
+                }
+            } catch (error) {
+                this.$toast.error(this.errorMessage(error))
+            }
+
+            if (deleted) this.$toast.success(__n('asset-usage::messages.delete.success', deleted, { count: deleted }))
+
+            this.reportSkipped(errors)
+            this.deleting = false
+            this.closeConfirmation()
+            this.load()
+        },
+
+        /** One message, however many assets were skipped. */
+        reportSkipped(errors) {
+            const [first] = Object.entries(errors)
+
+            if (!first) return
+
+            const [id, reason] = first
+            const count = Object.keys(errors).length
+            const path = id.slice(id.indexOf('::') + 2)
+
+            this.$toast.error(toastText(__n('asset-usage::messages.delete.skipped', count, { count, path, reason })))
         },
 
         toggleSelected(id) {
@@ -434,7 +451,7 @@ export default {
     <div>
         <Head :title="view === 'compression' ? __('asset-usage::messages.nav.compression') : __('asset-usage::messages.nav_title')" />
 
-        <Header :title="__('asset-usage::messages.nav_title')" :icon="icon">
+        <PageHeader :icon="icon">
             <template v-if="view === 'usage'">
                 <Text
                     v-if="ready && index.built_at"
@@ -476,12 +493,14 @@ export default {
                     @stop="stopRun('compression', analyzeStopUrl)"
                 />
             </template>
-        </Header>
+        </PageHeader>
 
         <PageTabs
             :current="view"
             :usage-url="usageUrl"
             :compression-url="compressionEnabled ? compressionPageUrl : null"
+            :duplicates-url="duplicatesUrl"
+            :missing-url="missingUrl"
             :log-url="logUrl"
         />
 
@@ -547,6 +566,15 @@ export default {
                     :containers="containers"
                     :sites="sites"
                     :multisite="multisite"
+                />
+
+                <Text
+                    v-if="editsAltTexts"
+                    as="p"
+                    class="mb-4"
+                    size="sm"
+                    variant="subtle"
+                    :text="__('asset-usage::messages.alt.instructions')"
                 />
 
                 <DeletionTotals v-if="view === 'usage' && meta?.deletions?.count" :deletions="meta.deletions" :log-url="logUrl" />
@@ -639,6 +667,8 @@ export default {
                                     :column-count="columns.length"
                                     :site-titles="siteTitles"
                                     :multisite="multisite"
+                                    :alt-url="editsAltTexts ? altUrl : null"
+                                    @alt-saved="asset.alt_text = $event"
                                     @toggle-select="toggleSelected(asset.id)"
                                     @toggle-expand="toggleExpanded(asset.id)"
                                     @delete="confirmDelete([asset])"
@@ -660,7 +690,7 @@ export default {
                 </Panel>
             </template>
 
-            <AboutFooter />
+            <AboutFooter not-scanned />
         </template>
 
         <DeleteConfirmation
@@ -668,6 +698,7 @@ export default {
             :all-unused="confirmingAllUnused"
             :unused-total="unusedTotal"
             :busy="deleting"
+            :trash-days="trashDays"
             @confirm="destroy"
             @close="closeConfirmation"
         />

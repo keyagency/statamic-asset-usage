@@ -1,5 +1,37 @@
 # Release Notes
 
+## 1.8.0 (2026-12-23)
+
+### What's new
+- Files deleted from the Tools page or with `asset-usage:unused --delete` go to a trash. They can be restored from the Log for 30 days, including alt text and focal point (`trash_days`).
+- Deleting an asset in Statamic's asset browser lists where it is still used, with the collection or type of content. It can also be blocked (`assets_in_use`).
+- Assets used in templates, styles and scripts count as used, with the file and line number (`templates` in `scanned_types`, `template_paths`).
+- The Overview can list used images without alt text. The text is filled in from the list, or the image is marked as decorative.
+- A Duplicates page lists files with the same contents. References are moved to the file you keep, and the others go to the trash. This has a permission of its own, Delete duplicate files.
+- A Missing files page lists content and templates that refer to a file that does not exist, with files elsewhere that have the same name.
+- `asset-usage:prune-trash` deletes files older than `trash_days`, daily through the scheduler.
+
+### What's improved
+- The usage lists on the Overview and in the asset editor name the collection or taxonomy, and use the names of Statamic's menu for the rest.
+- The content is read again right before a deletion, so an asset that came into use through a deploy or an import is skipped.
+- "Delete all unused" is no longer limited to 500 assets at a time.
+- Assets that could not be deleted are reported in one notification.
+- The header has the same height on every tab.
+- The disclaimer and the credits are on every page of the addon.
+
+### What's fixed
+- Short texts on the Tools pages and in the asset editor were missing on Statamic 6.0 to 6.8.
+- Assets with brackets, spaces, quotes or `&` in their file name are recognised everywhere, not only in assets fields.
+- URLs followed by a fragment, such as `/assets/report.pdf#page=2`, count as usage.
+- Images on form field options, preview images of sets and assets on user groups count as usage.
+- Content saved while the usage data is being refreshed is no longer missed.
+- `asset-usage:unused --json` prints an empty list when no asset is unused.
+
+### Upgrading
+Refresh the usage data once after updating, on the Overview or with `php please asset-usage:index`. Until then it is reported as out of date, nothing can be deleted from the Tools page or with the command, and the asset browser does not show where an asset is used when you delete it.
+
+Deleting duplicates needs the new permission Delete duplicate files. Give it to the roles that should have it; super users can do it right away.
+
 ## 1.7.3 (2026-12-22)
 
 ### What's fixed

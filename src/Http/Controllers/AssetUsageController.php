@@ -12,11 +12,18 @@ use KeyAgency\AssetUsage\Http\Controllers\Concerns\ListsAssets;
 use KeyAgency\AssetUsage\Jobs\BuildIndex;
 use KeyAgency\AssetUsage\Log\AssetLog;
 use KeyAgency\AssetUsage\Log\Source;
+use KeyAgency\AssetUsage\Support\AltText;
+use KeyAgency\AssetUsage\Support\FileLock;
+use KeyAgency\AssetUsage\Support\FilesBusy;
 use KeyAgency\AssetUsage\Support\ImageDensity;
 use KeyAgency\AssetUsage\Support\NavIcon;
 use KeyAgency\AssetUsage\Support\Run;
+use KeyAgency\AssetUsage\Support\Runs;
 use KeyAgency\AssetUsage\Support\Settings;
+use KeyAgency\AssetUsage\Trash\Trash;
+use KeyAgency\AssetUsage\Trash\TrashFailed;
 use KeyAgency\AssetUsage\Usage\Containers;
+use KeyAgency\AssetUsage\Usage\FreshUsages;
 use KeyAgency\AssetUsage\Usage\IndexStore;
 use KeyAgency\AssetUsage\Usage\Reference;
 use KeyAgency\AssetUsage\Usage\Unused;
@@ -33,13 +40,10 @@ class AssetUsageController extends CpController
 
     private const PER_PAGE = 25;
 
-    /**
-     * How many assets one "delete all unused" request will remove. A cleanup can
-     * span thousands of files, and a request that runs into the time limit
-     * halfway is worse than one that finishes and leaves a remainder. The
-     * overview reports what is left, so the button can simply be used again.
-     */
-    private const MAX_BULK_DELETE = 500;
+    private ?AltText $altText = null;
+
+    /** How long one request goes on deleting before it leaves the rest to the next. */
+    protected const DELETE_SECONDS = 15;
 
     public function index()
     {
@@ -69,17 +73,21 @@ class AssetUsageController extends CpController
         return Inertia::render('asset-usage::AssetUsage', [
             'view' => $view,
             'usageUrl' => cp_route('asset-usage.index'),
+            'duplicatesUrl' => cp_route('asset-usage.duplicates'),
+            'missingUrl' => cp_route('asset-usage.missing'),
             // Null without the compress permission, which leaves out the tab and the notice that lead there.
             'compressionPageUrl' => $this->canCompress() ? cp_route('asset-usage.compression') : null,
             'icon' => NavIcon::svg(),
             'multisite' => Site::hasMultiple(),
             'canDelete' => $this->canDelete(),
+            'trashDays' => Settings::trashDays(),
             'assetsUrl' => cp_route('asset-usage.assets'),
             'rebuildUrl' => cp_route('asset-usage.rebuild'),
             'stopUrl' => cp_route('asset-usage.stop'),
             'statusUrl' => cp_route('asset-usage.status'),
             'destroyUrl' => cp_route('asset-usage.destroy'),
             'destroyUnusedUrl' => cp_route('asset-usage.destroy-unused'),
+            'altUrl' => cp_route('asset-usage.alt'),
             'containers' => Containers::enabled()
                 ->filter(fn ($container) => $this->userCanView($container))
                 ->values()
@@ -274,7 +282,7 @@ class AssetUsageController extends CpController
             ], 409);
         }
 
-        return $this->deleteAssets($validated['ids'], Unused::make($store));
+        return $this->deleteAssets($validated['ids'], $store);
     }
 
     /**
@@ -296,13 +304,7 @@ class AssetUsageController extends CpController
 
         $unused = Unused::make($store);
 
-        $ids = array_slice(
-            $this->unusedIds($request, $unused, $unused->index()),
-            0,
-            self::MAX_BULK_DELETE
-        );
-
-        return $this->deleteAssets($ids, $unused);
+        return $this->deleteAssets($this->unusedIds($request, $unused, $unused->index()), $store);
     }
 
     /**
@@ -362,14 +364,42 @@ class AssetUsageController extends CpController
     }
 
     /**
+     * Content is read again first, so an asset the index missed a reference to
+     * is refused. Stops after DELETE_SECONDS and hands back the ids it didn't
+     * get to, which the page sends again: keeping files that sit on a remote
+     * disk can take longer than a request may.
+     *
      * @param  string[]  $ids
      */
-    private function deleteAssets(array $ids, Unused $unused): array
+    private function deleteAssets(array $ids, IndexStore $store): array
     {
+        Runs::raiseTimeLimit();
+
+        try {
+            return FileLock::during(fn () => $this->deleteNow($ids, $store));
+        } catch (FilesBusy $e) {
+            abort(409, $e->translated());
+        }
+    }
+
+    private function deleteNow(array $ids, IndexStore $store): array
+    {
+        FreshUsages::refresh($store, $ids);
+
+        $unused = Unused::make($store);
+        $trash = new Trash;
+        $until = microtime(true) + static::DELETE_SECONDS;
         $deleted = 0;
         $errors = [];
+        $remaining = [];
 
-        foreach ($ids as $id) {
+        foreach (array_values($ids) as $i => $id) {
+            if ($i > 0 && microtime(true) >= $until) {
+                $remaining = array_slice(array_values($ids), $i);
+
+                break;
+            }
+
             if (! $asset = $this->findEnabledAsset($id)) {
                 $errors[$id] = __('asset-usage::messages.errors.asset_missing');
 
@@ -388,14 +418,22 @@ class AssetUsageController extends CpController
                 continue;
             }
 
-            Source::during(Source::TOOLS, fn () => $asset->delete());
-            $deleted++;
+            try {
+                if ($trash->delete($asset, Source::TOOLS)) {
+                    $deleted++;
+                } else {
+                    $errors[$id] = __('asset-usage::messages.errors.delete_cancelled');
+                }
+            } catch (TrashFailed $e) {
+                $errors[$id] = $e->translated();
+            }
         }
 
         return [
             'success' => $deleted > 0,
             'deleted' => $deleted,
             'errors' => $errors,
+            'remaining' => $remaining,
             'message' => $deleted > 0
                 ? trans_choice('asset-usage::messages.delete.success', $deleted, ['count' => $deleted])
                 : __('asset-usage::messages.delete.none'),
@@ -425,11 +463,10 @@ class AssetUsageController extends CpController
             'dpi' => $asset->isImage() ? ImageDensity::for($asset) : null,
             'last_modified' => $asset->lastModified()->diffForHumans(),
             'count' => $index->countFor($id),
-            'usages' => array_map(fn ($usage) => $usage->toArray() + [
-                'type_label' => __('asset-usage::messages.item_type.'.$usage->type),
-            ], $usages),
+            'usages' => array_map(fn ($usage) => $usage->toDisplayArray(), $usages),
             'blocker' => $unused->blocker($asset),
             'compression' => $this->compression($asset),
+            'alt_text' => ($this->altText ??= new AltText)->toArray($asset),
         ];
     }
 

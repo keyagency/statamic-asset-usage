@@ -55,7 +55,7 @@ final class IndexBuilder
         $scanned = 0;
 
         foreach ($items->all() as $item) {
-            foreach ($extractor->extract($item->data) as $assetId => $fields) {
+            foreach ($item->references($extractor) as $assetId => $fields) {
                 foreach ($fields as $field) {
                     $index->add($assetId, $item->usage($field));
                 }

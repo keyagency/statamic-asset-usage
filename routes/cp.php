@@ -1,10 +1,13 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use KeyAgency\AssetUsage\Http\Controllers\AltTextController;
 use KeyAgency\AssetUsage\Http\Controllers\AssetUsageController;
 use KeyAgency\AssetUsage\Http\Controllers\CompressionController;
+use KeyAgency\AssetUsage\Http\Controllers\DuplicatesController;
 use KeyAgency\AssetUsage\Http\Controllers\ExportController;
 use KeyAgency\AssetUsage\Http\Controllers\LogController;
+use KeyAgency\AssetUsage\Http\Controllers\MissingFilesController;
 
 /*
  * Each page has a URL of its own, and the before and after page sits under
@@ -16,6 +19,17 @@ Route::prefix('asset-usage')->name('asset-usage.')->group(function () {
     Route::get('overview', [AssetUsageController::class, 'index'])->name('index');
     Route::get('compress', [AssetUsageController::class, 'compressionPage'])->name('compression');
     Route::get('log', [LogController::class, 'index'])->name('log');
+    Route::post('log/restore', [LogController::class, 'restore'])->name('log.restore');
+
+    Route::prefix('duplicates')->group(function () {
+        Route::get('/', [DuplicatesController::class, 'index'])->name('duplicates');
+        Route::post('scan', [DuplicatesController::class, 'scan'])->name('duplicates.scan');
+        Route::get('list', [DuplicatesController::class, 'list'])->name('duplicates.list');
+        Route::post('merge', [DuplicatesController::class, 'merge'])->name('duplicates.merge');
+    });
+
+    Route::get('missing', [MissingFilesController::class, 'index'])->name('missing');
+    Route::post('missing/scan', [MissingFilesController::class, 'scan'])->name('missing.scan');
 
     Route::get('assets', [AssetUsageController::class, 'assets'])->name('assets');
     Route::post('rebuild', [AssetUsageController::class, 'rebuild'])->name('rebuild');
@@ -23,6 +37,7 @@ Route::prefix('asset-usage')->name('asset-usage.')->group(function () {
     Route::get('status', [AssetUsageController::class, 'status'])->name('status');
     Route::get('summary', [AssetUsageController::class, 'summary'])->name('summary');
     Route::delete('assets', [AssetUsageController::class, 'destroy'])->name('destroy');
+    Route::patch('alt', [AltTextController::class, 'update'])->name('alt');
     Route::delete('unused', [AssetUsageController::class, 'destroyUnused'])->name('destroy-unused');
 
     Route::prefix('export')->name('export.')->group(function () {

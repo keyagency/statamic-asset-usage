@@ -8,6 +8,7 @@ use KeyAgency\AssetUsage\Compression\Backups;
 use KeyAgency\AssetUsage\Compression\CompressionResult;
 use KeyAgency\AssetUsage\Compression\Requirements;
 use KeyAgency\AssetUsage\Log\AssetLog;
+use KeyAgency\AssetUsage\Support\AltText;
 use KeyAgency\AssetUsage\Support\ImageDensity;
 use KeyAgency\AssetUsage\Support\Settings;
 use KeyAgency\AssetUsage\Usage\Containers;
@@ -27,6 +28,9 @@ trait ListsAssets
     /** The columns the overview can be sorted by. The first one is the default. */
     private const SORTS = ['path', 'size', 'resolution', 'dpi', 'savings', 'last_modified', 'usage'];
 
+    /** What the usage filter can narrow the list down to. */
+    private const USAGES = ['used', 'unused', 'missing_alt'];
+
     /** Built on first use; a request only needs it for the compression column. */
     private ?Analyzer $analyzer = null;
 
@@ -38,6 +42,10 @@ trait ListsAssets
     private function listedIds(Request $request, Containers $containers, UsageIndex $index): array
     {
         $ids = $this->filter($request, $containers, $index);
+
+        if ($request->input('usage') === 'missing_alt') {
+            $ids = $this->withoutAltText($ids);
+        }
 
         if (in_array($compression = $request->input('compression'), ['all', 'compressible', 'compressed'], true)) {
             $ids = $this->byCompression($ids, $compression);
@@ -85,7 +93,7 @@ trait ListsAssets
 
             $used = $index->isUsed($id);
 
-            if ($usage === 'used' && ! $used) {
+            if (in_array($usage, ['used', 'missing_alt'], true) && ! $used) {
                 return false;
             }
 
@@ -216,6 +224,21 @@ trait ListsAssets
         }
 
         return $values;
+    }
+
+    /**
+     * Images only, and hydrated to read their data, so this runs after the
+     * filters that work on the path and the index alone.
+     *
+     * @param  string[]  $ids
+     * @return string[]
+     */
+    private function withoutAltText(array $ids): array
+    {
+        $altText = new AltText;
+        $states = $this->assetValues($ids, $altText->state(...));
+
+        return array_values(array_filter($ids, fn (string $id) => ($states[$id] ?? null) === AltText::MISSING));
     }
 
     private function pathFor(string $id): string

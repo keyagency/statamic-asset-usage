@@ -9,6 +9,8 @@ export default {
         allUnused: Boolean,
         unusedTotal: Number,
         busy: Boolean,
+        /** Null keeps deleted files forever, 0 not at all. */
+        trashDays: { type: Number, default: null },
     },
 
     emits: ['confirm', 'close'],
@@ -27,7 +29,9 @@ export default {
         },
 
         text() {
-            return __n('asset-usage::messages.delete.confirm', this.count, { count: this.count })
+            const key = { 0: 'confirm', null: 'confirm_trash_forever' }[this.trashDays] ?? 'confirm_trash'
+
+            return __n(`asset-usage::messages.delete.${key}`, this.count, { count: this.count, days: this.trashDays })
         },
 
         body() {

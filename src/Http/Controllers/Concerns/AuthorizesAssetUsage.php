@@ -17,6 +17,11 @@ trait AuthorizesAssetUsage
         $this->authorizePermission(ServiceProvider::PERMISSION_DELETE);
     }
 
+    protected function authorizeDuplicates(): void
+    {
+        $this->authorizePermission(ServiceProvider::PERMISSION_DUPLICATES);
+    }
+
     protected function authorizeCompress(): void
     {
         $this->authorizePermission(ServiceProvider::PERMISSION_COMPRESS);
@@ -30,6 +35,11 @@ trait AuthorizesAssetUsage
     protected function canDelete(): bool
     {
         return $this->hasPermission(ServiceProvider::PERMISSION_DELETE);
+    }
+
+    protected function canDeleteDuplicates(): bool
+    {
+        return $this->hasPermission(ServiceProvider::PERMISSION_DUPLICATES);
     }
 
     protected function canCompress(): bool

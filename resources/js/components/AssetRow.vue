@@ -1,10 +1,11 @@
 <script>
 import { Badge, Button } from '@statamic/cms/ui'
+import AltTextEditor from './AltTextEditor.vue'
 import RowCheckbox from './RowCheckbox.vue'
 import UsageList from './UsageList.vue'
 
 export default {
-    components: { Badge, Button, RowCheckbox, UsageList },
+    components: { AltTextEditor, Badge, Button, RowCheckbox, UsageList },
 
     props: {
         asset: Object,
@@ -22,13 +23,19 @@ export default {
         columnCount: Number,
         siteTitles: Object,
         multisite: Boolean,
+        /** Null unless the list is about alt texts. */
+        altUrl: String,
     },
 
-    emits: ['toggle-select', 'toggle-expand', 'delete'],
+    emits: ['toggle-select', 'toggle-expand', 'delete', 'alt-saved'],
 
     computed: {
         compression() {
             return this.asset.compression
+        },
+
+        editsAltText() {
+            return !!this.altUrl && !!this.asset.alt_text?.editable
         },
 
         compressLink() {
@@ -45,7 +52,7 @@ export default {
 </script>
 
 <template>
-    <tr class="border-gray-200 last:border-b-0 dark:border-gray-700" :class="{ 'border-b': !expanded }">
+    <tr class="border-gray-200 last:border-b-0 dark:border-gray-700" :class="{ 'border-b': !expanded && !editsAltText }">
         <td v-if="selects" class="py-2.5 ps-4">
             <div class="flex items-center">
                 <RowCheckbox
@@ -168,9 +175,16 @@ export default {
         </td>
     </tr>
 
+    <tr v-if="editsAltText" class="border-gray-200 last:border-b-0 dark:border-gray-700" :class="{ 'border-b': !expanded }">
+        <td v-if="selects" />
+        <td :colspan="columnCount + (deletes ? 1 : 0)" class="px-4 pb-3">
+            <AltTextEditor :asset="asset" :url="altUrl" @saved="$emit('alt-saved', $event)" />
+        </td>
+    </tr>
+
     <tr v-if="expanded" class="border-b border-gray-200 last:border-b-0 dark:border-gray-700">
         <td v-if="selects" />
-        <td :colspan="columnCount + (deletes ? 1 : 0)" class="pe-4 pb-3 ps-17">
+        <td :colspan="columnCount + (deletes ? 1 : 0)" class="px-4 pb-3">
             <UsageList :usages="asset.usages" :site-titles="siteTitles" :multisite="multisite" />
         </td>
     </tr>

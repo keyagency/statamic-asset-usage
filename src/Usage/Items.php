@@ -2,6 +2,7 @@
 
 namespace KeyAgency\AssetUsage\Usage;
 
+use Closure;
 use Generator;
 use KeyAgency\AssetUsage\Support\Defaults;
 use KeyAgency\AssetUsage\Support\Settings;
@@ -17,13 +18,15 @@ use Statamic\Facades\Nav;
 use Statamic\Facades\Taxonomy;
 use Statamic\Facades\Term;
 use Statamic\Facades\User;
+use Statamic\Facades\UserGroup;
 use Statamic\Support\Str;
 use Throwable;
 
 /**
  * Turns Statamic content into `Item`s to scan. Everything goes through the
  * repository facades, never the filesystem, so a site using the eloquent driver
- * is scanned exactly like a flat-file one.
+ * is scanned exactly like a flat-file one. Templates are the exception: those
+ * are files on every site.
  */
 final class Items
 {
@@ -40,34 +43,89 @@ final class Items
      */
     public function all(): Generator
     {
-        yield from $this->entries();
-        yield from $this->globals();
-        yield from $this->terms();
-        yield from $this->navs();
-        yield from $this->users();
-        yield from $this->assets();
-        yield from $this->formSubmissions();
-        yield from $this->collections();
-        yield from $this->taxonomies();
-        yield from $this->addonSettings();
-        yield from $this->blueprints();
-        yield from $this->fieldsets();
+        foreach ($this->parts() as $part) {
+            yield from $part(0);
+        }
     }
 
     /**
-     * @return Generator<Item>
+     * Everything all() gives, in pieces that can each start further on, for a
+     * scan spread over several requests. What can hold thousands of records
+     * starts there in the query, so nothing before it is loaded again.
+     *
+     * @return array<int, Closure(int): iterable<int, Item>> the number of records to skip => their position and item
      */
-    public function entries(): Generator
+    public function parts(): array
+    {
+        return [
+            $this->entries(...),
+            self::skipping($this->globals(...)),
+            ...$this->termParts(),
+            self::skipping($this->navs(...)),
+            $this->users(...),
+            self::skipping($this->userGroups(...)),
+            ...$this->assetParts(),
+            ...$this->submissionParts(),
+            self::skipping($this->collections(...)),
+            self::skipping($this->taxonomies(...)),
+            self::skipping($this->addonSettings(...)),
+            self::skipping($this->blueprints(...)),
+            self::skipping($this->fieldsets(...)),
+            self::skipping($this->templates(...)),
+        ];
+    }
+
+    /** For the kinds there are few of. */
+    private static function skipping(Closure $items): Closure
+    {
+        return function (int $skip) use ($items) {
+            $position = 0;
+
+            foreach ($items() as $item) {
+                if ($position++ >= $skip) {
+                    yield $position - 1 => $item;
+                }
+            }
+        };
+    }
+
+    /**
+     * The records of a query from a position on, a page at a time. With chunk()
+     * rather than lazy(), which always starts at the first record.
+     */
+    private static function records($query, int $position): Generator
+    {
+        do {
+            $page = [];
+
+            $query->offset($position)->limit(Defaults::$scanChunkSize)->chunk(Defaults::$scanChunkSize, function ($records) use (&$page) {
+                $page = $records->all();
+
+                return false;
+            });
+
+            foreach ($page as $record) {
+                yield $position++ => $record;
+            }
+        } while (count($page) === Defaults::$scanChunkSize);
+    }
+
+    /**
+     * An entry and its draft have the same position.
+     *
+     * @return Generator<int, Item>
+     */
+    private function entries(int $skip): Generator
     {
         if (! Settings::scans('entries')) {
             return;
         }
 
-        foreach (Entry::query()->lazy(Defaults::$scanChunkSize) as $entry) {
-            yield self::fromEntry($entry);
+        foreach (self::records(Entry::query(), $skip) as $position => $entry) {
+            yield $position => self::fromEntry($entry);
 
             if ($draft = self::fromEntryWorkingCopy($entry)) {
-                yield $draft;
+                yield $position => $draft;
             }
         }
     }
@@ -81,6 +139,8 @@ final class Items
             title: $entry->get('title') ?: $entry->slug() ?: $entry->id(),
             editUrl: $entry->editUrl(),
             data: $entry->data()->all(),
+            group: $entry->collectionHandle(),
+            blueprint: fn () => $entry->blueprint(),
         );
     }
 
@@ -108,6 +168,8 @@ final class Items
             title: $draft->get('title') ?: $entry->slug() ?: $entry->id(),
             editUrl: $entry->editUrl(),
             data: $draft->data()->all(),
+            group: $entry->collectionHandle(),
+            blueprint: fn () => $entry->blueprint(),
         );
     }
 
@@ -136,30 +198,28 @@ final class Items
             title: $variables->globalSet()->title(),
             editUrl: $variables->editUrl(),
             data: $variables->data()->all(),
+            blueprint: fn () => $variables->blueprint(),
         );
     }
 
-    /**
-     * @return Generator<Item>
-     */
-    public function terms(): Generator
+    /** @return Closure[] one per taxonomy and site */
+    private function termParts(): array
     {
-        if (! Settings::scans('terms')) {
-            return;
-        }
+        $parts = [];
 
-        foreach (Taxonomy::all() as $taxonomy) {
+        foreach (Settings::scans('terms') ? Taxonomy::all() : [] as $taxonomy) {
             foreach ($taxonomy->sites() as $site) {
-                $terms = Term::query()
-                    ->where('taxonomy', $taxonomy->handle())
-                    ->where('site', $site)
-                    ->lazy(Defaults::$scanChunkSize);
+                $parts[] = function (int $skip) use ($taxonomy, $site) {
+                    $query = Term::query()->where('taxonomy', $taxonomy->handle())->where('site', $site);
 
-                foreach ($terms as $term) {
-                    yield self::fromTerm($term);
-                }
+                    foreach (self::records($query, $skip) as $position => $term) {
+                        yield $position => self::fromTerm($term);
+                    }
+                };
             }
         }
+
+        return $parts;
     }
 
     public static function fromTerm($term): Item
@@ -171,6 +231,8 @@ final class Items
             title: $term->title(),
             editUrl: $term->editUrl(),
             data: $term->data()->all(),
+            group: $term->taxonomyHandle(),
+            blueprint: fn () => $term->blueprint(),
         );
     }
 
@@ -207,17 +269,43 @@ final class Items
     }
 
     /**
-     * @return Generator<Item>
+     * @return Generator<int, Item>
      */
-    public function users(): Generator
+    private function users(int $skip): Generator
     {
         if (! Settings::scans('users')) {
             return;
         }
 
-        foreach (User::query()->lazy(Defaults::$scanChunkSize) as $user) {
-            yield self::fromUser($user);
+        foreach (self::records(User::query(), $skip) as $position => $user) {
+            yield $position => self::fromUser($user);
         }
+    }
+
+    /**
+     * @return Generator<Item>
+     */
+    public function userGroups(): Generator
+    {
+        if (! Settings::scans('users')) {
+            return;
+        }
+
+        foreach (UserGroup::all() as $group) {
+            yield self::fromUserGroup($group);
+        }
+    }
+
+    public static function fromUserGroup($group): Item
+    {
+        return new Item(
+            type: 'user_group',
+            key: $group->handle(),
+            site: null,
+            title: $group->title(),
+            editUrl: $group->editUrl(),
+            data: $group->data()->all(),
+        );
     }
 
     public static function fromUser($user): Item
@@ -235,25 +323,28 @@ final class Items
             title: $user->name() ?: $user->email() ?: $user->id(),
             editUrl: $user->editUrl(),
             data: collect($user->data()->all())->except(self::STRIPPED_USER_KEYS)->all(),
+            blueprint: fn () => $user->blueprint(),
         );
     }
 
     /**
      * Assets have blueprints of their own, so one asset can reference another.
      *
-     * @return Generator<Item>
+     * @return Closure[] one per container
      */
-    public function assets(): Generator
+    private function assetParts(): array
     {
-        if (! Settings::scans('assets')) {
-            return;
+        $parts = [];
+
+        foreach (Settings::scans('assets') ? $this->containers->all() : [] as $container) {
+            $parts[] = function (int $skip) use ($container) {
+                foreach (self::records($container->queryAssets(), $skip) as $position => $asset) {
+                    yield $position => self::fromAsset($asset);
+                }
+            };
         }
 
-        foreach ($this->containers->all() as $container) {
-            foreach ($container->queryAssets()->lazy(Defaults::$scanChunkSize) as $asset) {
-                yield self::fromAsset($asset);
-            }
-        }
+        return $parts;
     }
 
     public static function fromAsset($asset): Item
@@ -265,31 +356,29 @@ final class Items
             title: $asset->path(),
             editUrl: $asset->editUrl(),
             data: $asset->data()->all(),
+            blueprint: fn () => $asset->blueprint(),
         );
     }
 
     /**
-     * @return Generator<Item>
+     * Queried rather than read from $form->submissions(): a busy form holds
+     * tens of thousands, and loading them at once exhausts memory.
+     *
+     * @return Closure[] one per form
      */
-    public function formSubmissions(): Generator
+    private function submissionParts(): array
     {
-        if (! Settings::scans('form_submissions')) {
-            return;
+        $parts = [];
+
+        foreach (Settings::scans('form_submissions') ? Form::all() : [] as $form) {
+            $parts[] = function (int $skip) use ($form) {
+                foreach (self::records(FormSubmission::query()->where('form', $form->handle()), $skip) as $position => $submission) {
+                    yield $position => self::fromSubmission($submission, $form);
+                }
+            };
         }
 
-        foreach (Form::all() as $form) {
-            /*
-             * Chunked rather than $form->submissions(): a busy form holds tens
-             * of thousands, and loading them at once exhausts memory.
-             */
-            $submissions = FormSubmission::query()
-                ->where('form', $form->handle())
-                ->lazy(Defaults::$scanChunkSize);
-
-            foreach ($submissions as $submission) {
-                yield self::fromSubmission($submission, $form);
-            }
-        }
+        return $parts;
     }
 
     public static function fromSubmission($submission, $form = null): Item
@@ -458,8 +547,10 @@ final class Items
             }
         }
 
-        if ($blueprint = User::blueprint()) {
-            yield self::fromBlueprint($blueprint);
+        foreach ([User::blueprint(), UserGroup::blueprint()] as $blueprint) {
+            if ($blueprint) {
+                yield self::fromBlueprint($blueprint);
+            }
         }
     }
 
@@ -503,6 +594,7 @@ final class Items
 
         return match (true) {
             $namespace === '' && $handle === 'user' => cp_route('blueprints.users.edit'),
+            $namespace === '' && $handle === 'user_group' => cp_route('blueprints.user-groups.edit'),
             str_starts_with($namespace, 'collections.') => Collection::findByHandle(Str::after($namespace, '.'))?->editBlueprintUrl($blueprint),
             str_starts_with($namespace, 'taxonomies.') => Taxonomy::findByHandle(Str::after($namespace, '.'))?->editBlueprintUrl($blueprint),
             $namespace === 'globals' => GlobalSet::findByHandle($handle)?->editBlueprintUrl(),
@@ -541,5 +633,24 @@ final class Items
             editUrl: $fieldset->editUrl(),
             data: BlueprintDefaults::in($fieldset->contents()),
         );
+    }
+
+    /** @return Generator<Item> */
+    public function templates(): Generator
+    {
+        if (! Settings::scans('templates')) {
+            return;
+        }
+
+        foreach (Templates::files() as $path => $file) {
+            yield new Item(
+                type: 'template',
+                key: $path,
+                site: null,
+                title: $path,
+                editUrl: null,
+                data: Templates::lines($file),
+            );
+        }
     }
 }

@@ -39,6 +39,7 @@ export default {
                 { value: 'all', label: __('asset-usage::messages.filters.all') },
                 { value: 'used', label: __('asset-usage::messages.filters.used') },
                 { value: 'unused', label: __('asset-usage::messages.filters.unused') },
+                { value: 'missing_alt', label: __('asset-usage::messages.filters.missing_alt') },
             ]
         },
 

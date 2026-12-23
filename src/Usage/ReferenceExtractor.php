@@ -19,11 +19,13 @@ use KeyAgency\AssetUsage\Support\Settings;
 final class ReferenceExtractor
 {
     /**
-     * Keys whose values are never content: ids, bookkeeping and the `type` keys
-     * that carry set handles and Bard node/mark names.
+     * Keys that hold ids, bookkeeping, set handles and Bard node names. A site
+     * can name a field like this as well, so a value that could be a file name
+     * is still scanned.
      */
     private const EXCLUDED_KEYS = [
         'id',
+        'type',
         'blueprint',
         'created_by',
         'updated_by',
@@ -35,11 +37,12 @@ final class ReferenceExtractor
     private const DATE_PATTERN = '/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/';
 
     /**
-     * `asset::{container}::{path}`, optionally prefixed with `statamic://`. The
-     * character classes stop at the delimiters these references sit between in
-     * markdown links, HTML attributes and JSON.
+     * What comes before the path in `asset::{container}::{path}`, optionally
+     * prefixed with `statamic://`. Where the path ends can't be read from the
+     * string: a file name can hold spaces, brackets and quotes, the characters
+     * these references also sit between. Containers::startingWith() knows.
      */
-    private const EXPLICIT_PATTERN = '/(?:statamic:\/\/)?asset::([^:\s"\'()<>]+)::([^\s"\'()<>]+)/';
+    private const EXPLICIT_PATTERN = '/asset::([^:\s"\'()<>]+)::/';
 
     /** @var array<string, string[]> assetId => dotted field paths, built per extract() */
     private array $found = [];
@@ -56,6 +59,63 @@ final class ReferenceExtractor
         $this->walk($data, '');
 
         return $this->found;
+    }
+
+    /**
+     * References in a template, style or script. Besides the formats content
+     * uses, these hold URLs without the first slash (`asset('assets/a.jpg')`),
+     * ids (`Asset::find('assets::a.jpg')`) and paths between quotes. URLs count
+     * whatever `scan_urls` says, which is about text fields.
+     *
+     * @param  array<int, string>  $lines  line number => line
+     * @return array<string, string[]> asset id => the line numbers it appears on
+     */
+    public function extractFromCode(array $lines): array
+    {
+        $this->found = [];
+
+        foreach ($lines as $number => $line) {
+            foreach ($this->readings($line) as $reading) {
+                $this->scanUrls($reading, (string) $number);
+                $this->scanAfter($reading, $this->containers->codePrefixes(), (string) $number);
+                $this->scanQuoted($reading, (string) $number);
+            }
+        }
+
+        return $this->found;
+    }
+
+    /** @param  array<string, string>  $prefixes  what comes before a path => container handle */
+    private function scanAfter(string $value, array $prefixes, string $path): void
+    {
+        foreach ($prefixes as $prefix => $container) {
+            $offset = 0;
+
+            while (($position = strpos($value, $prefix, $offset)) !== false) {
+                $offset = $position + strlen($prefix);
+
+                // `myassets/a.jpg` and `other.assets/a.jpg` are something else.
+                if ($position === 0 || preg_match('/[\w.\-\/]/', $value[$position - 1]) !== 1) {
+                    $this->recordAt($container, $value, $offset, $path);
+                }
+            }
+        }
+    }
+
+    /** Every piece of text between two of the same quotes, so a quote inside another kind is read as well. */
+    private function scanQuoted(string $value, string $path): void
+    {
+        foreach (['"', "'", '`'] as $quote) {
+            foreach (array_slice(explode($quote, $value), 1, -1) as $text) {
+                if (strlen($text) > 1024) {
+                    continue;
+                }
+
+                foreach ($this->containers->resolveBarePath($text) as $reference) {
+                    $this->record($reference, $path);
+                }
+            }
+        }
     }
 
     private function walk(array $data, string $path): void
@@ -81,12 +141,33 @@ final class ReferenceExtractor
             return;
         }
 
-        $this->scanExplicit($value, $path);
         $this->scanBarePath($value, $path);
 
-        if (Settings::scansUrls()) {
-            $this->scanUrls($value, $path);
+        foreach ($this->readings($value) as $reading) {
+            $this->scanExplicit($reading, $path);
+
+            if (Settings::scansUrls()) {
+                $this->scanUrls($reading, $path);
+            }
         }
+    }
+
+    /**
+     * The value as it is and, when that differs, as it reads without HTML
+     * entities (`a&amp;b.jpg`) and without the escaped slashes of JSON.
+     *
+     * @return string[]
+     */
+    private function readings(string $value): array
+    {
+        $decoded = self::decoded($value);
+
+        return $decoded === $value ? [$value] : [$value, $decoded];
+    }
+
+    public static function decoded(string $value): string
+    {
+        return html_entity_decode(str_replace('\/', '/', $value), ENT_QUOTES | ENT_HTML5);
     }
 
     private function scanExplicit(string $value, string $path): void
@@ -95,26 +176,29 @@ final class ReferenceExtractor
             return;
         }
 
-        preg_match_all(self::EXPLICIT_PATTERN, $value, $matches, PREG_SET_ORDER);
+        preg_match_all(self::EXPLICIT_PATTERN, $value, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
 
-        foreach ($matches as [, $container, $assetPath]) {
-            if ($reference = $this->containers->resolveExplicit($container, $assetPath)) {
-                $this->record($reference, $path);
-            }
+        foreach ($matches as [[$prefix, $offset], [$container]]) {
+            $this->recordAt($container, $value, $offset + strlen($prefix), $path);
         }
     }
 
     /**
-     * An `assets` field stores a plain container-relative path, so the whole
-     * value is the reference; anything else in the string means it isn't one.
+     * An `assets` field stores a plain container-relative path, and some fields
+     * an asset id (`container::path`), so the whole value is the reference;
+     * anything else in the string means it isn't one.
      */
     private function scanBarePath(string $value, string $path): void
     {
-        if (str_contains($value, ' ') || strlen($value) > 1024) {
+        if (strlen($value) > 1024) {
             return;
         }
 
         foreach ($this->containers->resolveBarePath($value) as $reference) {
+            $this->record($reference, $path);
+        }
+
+        if (($id = Reference::parse($value)) && $reference = $this->containers->resolveExplicit($id->container, $id->path)) {
             $this->record($reference, $path);
         }
     }
@@ -122,30 +206,19 @@ final class ReferenceExtractor
     private function scanUrls(string $value, string $path): void
     {
         foreach ($this->containers->urlPrefixes() as ['prefix' => $prefix, 'container' => $container]) {
-            if (! str_contains($value, $prefix)) {
-                continue;
-            }
+            $offset = 0;
 
-            $pattern = '#'.preg_quote($prefix, '#').'([^\s"\'<>?)\]]+)#';
+            while (($position = strpos($value, $prefix, $offset)) !== false) {
+                $offset = $position + strlen($prefix);
 
-            preg_match_all($pattern, $value, $matches);
-
-            foreach ($matches[1] as $assetPath) {
-                $this->recordUrlPath($container, $assetPath, $path);
+                $this->recordAt($container, $value, $offset, $path);
             }
         }
     }
 
-    /**
-     * A URL that ends a sentence or a markdown link drags punctuation into the
-     * match, so fall back to the trimmed version when the raw path is unknown.
-     */
-    private function recordUrlPath(string $container, string $assetPath, string $path): void
+    private function recordAt(string $container, string $value, int $offset, string $path): void
     {
-        $reference = $this->containers->resolveExplicit($container, $assetPath)
-            ?? $this->containers->resolveExplicit($container, rtrim($assetPath, '.,;:!'));
-
-        if ($reference) {
+        if ($reference = $this->containers->startingWith($container, $value, $offset)) {
             $this->record($reference, $path);
         }
     }
@@ -161,8 +234,9 @@ final class ReferenceExtractor
 
     private function isExcludedKey(int|string $key, mixed $value): bool
     {
-        return in_array($key, self::EXCLUDED_KEYS, true)
-            || ($key === 'type' && is_string($value));
+        return is_string($value)
+            && in_array($key, self::EXCLUDED_KEYS, true)
+            && ! str_contains($value, '.');
     }
 
     private function isStructuralValue(string $value): bool

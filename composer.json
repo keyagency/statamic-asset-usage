@@ -1,6 +1,6 @@
 {
     "name": "keyagency/statamic-asset-usage",
-    "description": "See where every asset is used across entries, globals, taxonomy terms, navs, users and form submissions, and find the ones that aren't used at all",
+    "description": "Shows where each asset is used, finds unused, duplicate and missing files, and compresses images that are larger than necessary",
     "type": "statamic-addon",
     "license": "proprietary",
     "homepage": "https://github.com/keyagency/statamic-asset-usage",
@@ -37,9 +37,9 @@
         "statamic": {
             "slug": "asset-usage",
             "name": "Asset Usage",
-            "description": "See where every asset is used across all your content, and find the ones that aren't used at all",
+            "description": "Shows where each asset is used, finds unused, duplicate and missing files, and compresses images that are larger than necessary",
             "developer": "Key Agency",
-            "developer_url": "https://github.com/keyagency"
+            "developer-url": "https://keyagency.nl"
         },
         "laravel": {
             "providers": [

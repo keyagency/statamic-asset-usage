@@ -79,7 +79,7 @@ class LogCommand extends Command
             return trim(implode(', ', array_filter([
                 $entry['bytes'] !== null ? Str::fileSizeForHumans($entry['bytes'], 1) : null,
                 'via '.$entry['source'],
-                $entry['usage_count'] ? "still used in {$entry['usage_count']} places" : null,
+                $entry['usage_count'] ? sprintf('still used in %d %s', $entry['usage_count'], Str::plural('place', $entry['usage_count'])) : null,
             ])));
         }
 

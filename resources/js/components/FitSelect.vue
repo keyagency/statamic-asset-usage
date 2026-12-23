@@ -3,7 +3,7 @@ import { Select } from '@statamic/cms/ui'
 
 const CLEAR_BUTTON_REM = 1.75
 
-/** Core classes on the Select win from a width given to it (see AGENTS.md), so the wrapper gets the width instead. */
+/** Core classes on the Select win from a width given to it (see docs/concepts/frontend.md), so the wrapper gets the width instead. */
 export default {
     components: { Select },
 

@@ -1,7 +1,8 @@
 <script>
 import { FieldtypeMixin } from '@statamic/cms'
-import { Badge, Button, Heading, Text } from '@statamic/cms/ui'
+import { Badge, Button, Heading } from '@statamic/cms/ui'
 import UsageList from '../components/UsageList.vue'
+import Text from '../components/Text.vue'
 import { formatDate, mark, parts } from '../support/formatting.js'
 
 /** Everything comes from field meta (Fieldtypes\AssetUsage::preload()), so there is no value and the field never emits an update. */

@@ -82,7 +82,7 @@ class CommandTest extends TestCase
         $this->build();
 
         $this->artisan('statamic:asset-usage:unused')
-            ->expectsOutputToContain('Every asset is used somewhere.')
+            ->expectsOutputToContain('No unused assets found.')
             ->assertExitCode(0);
     }
 
@@ -94,6 +94,18 @@ class CommandTest extends TestCase
 
         $this->artisan('statamic:asset-usage:unused --json')
             ->expectsOutput('["assets::img\/unused.jpg"]')
+            ->assertExitCode(0);
+    }
+
+    #[Test]
+    public function the_unused_commands_json_output_is_an_empty_list_when_nothing_is_unused()
+    {
+        $this->makeContainer('assets', ['img/used.jpg']);
+        $this->makeEntry('home', ['title' => 'Home', 'hero' => 'img/used.jpg']);
+        $this->build();
+
+        $this->artisan('statamic:asset-usage:unused --json')
+            ->expectsOutput('[]')
             ->assertExitCode(0);
     }
 
@@ -117,7 +129,7 @@ class CommandTest extends TestCase
         $this->build();
 
         $this->artisan('statamic:asset-usage:unused --delete')
-            ->expectsConfirmation('Permanently delete these 1 files?', 'no')
+            ->expectsConfirmation('Move these 1 files to the trash?', 'no')
             ->assertExitCode(0);
 
         $this->assertNotNull(Asset::find('assets::img/unused.jpg'));
@@ -158,7 +170,7 @@ class CommandTest extends TestCase
         $this->build();
 
         $this->artisan('statamic:asset-usage:unused --delete --force')
-            ->expectsOutputToContain('Every asset is used somewhere.')
+            ->expectsOutputToContain('No unused assets found.')
             ->assertExitCode(0);
 
         $this->assertNotNull(Asset::find('assets::img/unused.jpg'));
@@ -203,7 +215,7 @@ class CommandTest extends TestCase
         // Whitespace-normalised, so console line wrapping can't break the match.
         $output = preg_replace('/\s+/', ' ', Artisan::output());
 
-        $this->assertStringContainsString('Templates, Glide URLs and data an addon keeps in its own store are not visible here', $output);
+        $this->assertStringContainsString('Files that a template shows through a whole folder, file names it puts together itself, Glide URLs and data an addon keeps in its own store are not visible here', $output);
     }
 
     /**
@@ -223,7 +235,7 @@ class CommandTest extends TestCase
 
         $output = preg_replace('/\s+/', ' ', Artisan::output());
 
-        $this->assertStringContainsString('Templates, Glide URLs and data an addon keeps in its own store are not visible here', $output);
+        $this->assertStringContainsString('Files that a template shows through a whole folder, file names it puts together itself, Glide URLs and data an addon keeps in its own store are not visible here', $output);
 
         /*
          * Against the Dutch rendering rather than a fixed phrase, so the two
@@ -244,7 +256,7 @@ class CommandTest extends TestCase
         $unused = Unused::make(new IndexStore);
 
         $this->assertSame(
-            __('asset-usage::messages.errors.asset_is_used', ['count' => 1], 'en'),
+            trans_choice('asset-usage::messages.errors.asset_is_used', 1, ['count' => 1], 'en'),
             $unused->blocker(Asset::find('assets::img/photo.jpg'), 'en')
         );
     }

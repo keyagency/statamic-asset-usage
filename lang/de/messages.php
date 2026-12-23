@@ -7,6 +7,7 @@ return [
 
     'loading' => 'Wird geladen…',
     'field_label' => 'Feld',
+    'line_label' => 'Zeile',
     'all_sites' => 'Alle Websites',
 
     'column_label' => 'Verwendet',
@@ -17,14 +18,16 @@ return [
     'no_results' => 'Keine Assets entsprechen diesen Filtern.',
     'no_containers' => 'Für dieses Addon sind keine Asset-Container aktiviert.',
 
-    'not_scanned' => '„Unbenutzt“ bedeutet, dass in den durchsuchten Inhalten kein Verweis gefunden wurde. Templates, Glide-URLs und Daten, die ein Addon in einem eigenen Speicher ablegt, sind hier nicht sichtbar. Prüfe diese also, bevor du etwas löschst.',
+    'not_scanned' => '„Unbenutzt“ bedeutet, dass in den durchsuchten Inhalten und Templates kein Verweis gefunden wurde. Dateien, die ein Template über einen ganzen Ordner anzeigt, Dateinamen, die es selbst zusammensetzt, Glide-URLs und Daten, die ein Addon in einem eigenen Speicher ablegt, sind hier nicht sichtbar. Prüfe diese also, bevor du etwas löschst.',
 
-    'disclaimer' => 'Das Löschen von Assets ist endgültig und geschieht auf eigene Gefahr. Bewahre ein Backup deiner Dateien auf. Der Autor übernimmt keine Haftung für verlorene Dateien oder sonstige Schäden, die aus der Nutzung dieses Addons entstehen.',
+    'disclaimer' => 'Das Löschen, Zusammenführen und Komprimieren von Dateien geschieht auf eigene Gefahr. Bewahre ein Backup deiner Dateien und Inhalte auf. Der Autor übernimmt keine Haftung für verlorene Dateien oder sonstige Schäden, die aus der Nutzung dieses Addons entstehen.',
     'made_by' => 'Erstellt von',
 
     'nav' => [
         'usage' => 'Übersicht',
         'compression' => 'Komprimieren',
+        'duplicates' => 'Duplikate',
+        'missing' => 'Fehlende Dateien',
         'log' => 'Protokoll',
     ],
 
@@ -32,6 +35,7 @@ return [
         'group' => 'Asset-Nutzung',
         'view' => 'Asset-Nutzung anzeigen',
         'delete' => 'Unbenutzte Assets löschen',
+        'duplicates' => 'Doppelte Dateien löschen',
         'compress' => 'Bilder komprimieren',
         'log' => 'Protokoll ansehen',
     ],
@@ -72,9 +76,22 @@ return [
         'all' => 'Alle Assets',
         'used' => 'Verwendet',
         'unused' => 'Unbenutzt',
+        'missing_alt' => 'Verwendet ohne Alt-Text',
         'container' => 'Container',
         'all_sites' => 'Alle Websites',
         'search_placeholder' => 'Nach Pfad suchen…',
+    ],
+
+    'alt' => [
+        'instructions' => 'Bilder, die verwendet werden, aber keinen Alt-Text haben. Beschreibe, was ein Bild zeigt. Dient es nur der Gestaltung, etwa als Hintergrund, Linie oder Symbol neben einem Text? Dann markiere es als dekorativ: Der Alt-Text bleibt absichtlich leer und das Bild verschwindet aus dieser Liste.',
+        'label' => 'Alt-Text von :path',
+        'placeholder' => 'Beschreibe, was das Bild zeigt',
+        'save' => 'Speichern',
+        'saved' => 'Gespeichert',
+        'decorative' => 'Als dekorativ markieren',
+        'decorative_tooltip' => 'Für Bilder, die keine Information hinzufügen. Der Alt-Text bleibt absichtlich leer, damit Screenreader das Bild überspringen können.',
+        'is_decorative' => 'Dekorativ, kein Alt-Text nötig',
+        'undo' => 'Rückgängig',
     ],
 
     'columns' => [
@@ -97,15 +114,19 @@ return [
         'confirm' => '{1} Die Datei wird endgültig gelöscht. Dies kann nicht rückgängig gemacht werden.|[2,*] Die Dateien werden endgültig gelöscht. Dies kann nicht rückgängig gemacht werden.',
         'success' => '{1} 1 Asset gelöscht|[2,*] :count Assets gelöscht',
         'none' => 'Es wurde nichts gelöscht.',
+        'confirm_trash' => '{1} Die Datei wird in den Papierkorb verschoben. Sie kann :days Tage lang über das Protokoll wiederhergestellt werden.|[2,*] Die Dateien werden in den Papierkorb verschoben. Sie können :days Tage lang über das Protokoll wiederhergestellt werden.',
+        'confirm_trash_forever' => '{1} Die Datei wird in den Papierkorb verschoben. Sie kann über das Protokoll wiederhergestellt werden.|[2,*] Die Dateien werden in den Papierkorb verschoben. Sie können über das Protokoll wiederhergestellt werden.',
+        'skipped' => '{1} :path wurde nicht gelöscht. :reason|[2,*] :count Assets wurden nicht gelöscht, darunter :path. :reason',
     ],
 
     'item_type' => [
         'entry' => 'Eintrag',
         'entry_draft' => 'Entwurf',
-        'global' => 'Globales Set',
+        'global' => 'Globale Inhalte',
         'term' => 'Taxonomie-Begriff',
         'nav' => 'Navigation',
         'user' => 'Benutzer',
+        'user_group' => 'Benutzergruppe',
         'asset' => 'Asset',
         'form_submission' => 'Formulareinsendung',
         'collection' => 'Standardwerte der Collection',
@@ -113,6 +134,7 @@ return [
         'addon_settings' => 'Addon-Einstellungen',
         'blueprint' => 'Blueprint',
         'fieldset' => 'Fieldset',
+        'template' => 'Template',
     ],
 
     'compress' => [
@@ -211,7 +233,7 @@ return [
         'no_saving_tooltip' => 'Erneutes Speichern würde dieses Bild nicht kleiner machen.',
         'view' => 'Ansehen',
         'compressed_badge' => 'Komprimiert',
-        'already_compressed' => 'Dieses Bild wurde bereits mit den aktuellen Einstellungen komprimiert. Erneutes Komprimieren macht es jedes Mal nur ein wenig kleiner und kostet etwas Qualität.',
+        'already_compressed' => 'Dieses Bild wurde bereits komprimiert. Erneutes Komprimieren macht es jedes Mal nur ein wenig kleiner und kostet etwas Qualität.',
         'confirm_file' => ':file: :before → :after',
         'editor_not_analyzed' => 'Noch nicht analysiert. Neue Bilder werden direkt nach dem Hochladen analysiert.',
         'selected' => 'Auswahl komprimieren',
@@ -231,6 +253,45 @@ return [
         'all_file_changed' => 'Die Datei auf dem Datenträger weicht von dem ab, was Statamic gespeichert hat, daher wurde sie übersprungen.',
     ],
 
+    'duplicates' => [
+        'intro' => 'Dateien mit demselben Inhalt innerhalb eines Containers. Behalte eine Datei und lösche die anderen. Inhalte, die eine gelöschte Datei verwenden, verwenden danach die Datei, die du behältst.',
+        'scanning' => 'Dateien werden verglichen: :done von :count',
+        'retry' => 'Erneut versuchen',
+        'empty' => 'Keine Duplikate gefunden.',
+        'summary' => '{1} 1 doppelte Datei, :size|[2,*] :count doppelte Dateien, zusammen :size',
+        'unreadable' => '{1} 1 Datei konnte nicht gelesen werden und fehlt hier.|[2,*] :count Dateien konnten nicht gelesen werden und fehlen hier.',
+        'files' => '{1} :count Datei, :size|[2,*] :count Dateien, je :size',
+        'alt' => 'Alt-Text: :text',
+        'choose' => 'Welche Datei möchtest du behalten?',
+        'remove' => 'Löschen',
+        'keep' => 'Behalten',
+        'no_usage' => 'Aktualisiere die Nutzungsdaten auf der Seite Übersicht, bevor du Duplikate löschst.',
+        'moves' => '{1} Die 1 Stelle, die sie verwendet, verwendet danach :path.|[2,*] Die :count Stellen, die sie verwenden, verwenden danach :path.',
+        'stays' => 'Diese Datei bleibt.',
+        'stays_moves' => '{1} Diese Datei bleibt und wird auch an der 1 Stelle verwendet, die jetzt eine andere Datei verwendet.|[2,*] Diese Datei bleibt und wird auch an den :count Stellen verwendet, die jetzt eine andere Datei verwenden.',
+        'trashed' => 'Diese Datei kommt in den Papierkorb.',
+        'deleted' => 'Diese Datei wird endgültig gelöscht.',
+        'unused' => 'Sie wird nirgends verwendet.',
+        'merge' => '{1} Die andere Datei löschen|[2,*] Die :count anderen Dateien löschen',
+        'merge_page' => 'Alle Duplikate auf dieser Seite löschen',
+        'confirm_title' => '{1} 1 doppelte Datei löschen?|[2,*] :count doppelte Dateien löschen?',
+        'confirm' => 'Dateien, die noch an einer Stelle verwendet werden, die von Hand geändert werden muss, etwa in einer Navigation oder einem Template, werden nicht gelöscht.',
+        'confirm_links' => 'Links von außerhalb dieser Website auf eine gelöschte Datei funktionieren nicht mehr.',
+        'progress' => 'Duplikate werden gelöscht: :done von :count',
+        'done' => '{1} 1 doppelte Datei gelöscht.|[2,*] :count doppelte Dateien gelöscht.',
+        'fixed' => '{1} Diese Datei kann nicht gelöscht werden: Sie wird an 1 Stelle verwendet, die von Hand geändert werden muss. Aktualisiere danach die Nutzungsdaten.|[2,*] Diese Datei kann nicht gelöscht werden: Sie wird an :count Stellen verwendet, die von Hand geändert werden müssen. Aktualisiere danach die Nutzungsdaten.',
+        'still_used' => '{1} Diese Datei wird noch an 1 Stelle verwendet, die von Hand geändert werden muss, und wurde deshalb nicht gelöscht.|[2,*] Diese Datei wird noch an :count Stellen verwendet, die von Hand geändert werden müssen, und wurde deshalb nicht gelöscht.',
+        'kept' => '{1} 1 Datei wurde nicht gelöscht. Der Grund steht bei der Datei.|[2,*] :count Dateien wurden nicht gelöscht. Der Grund steht bei jeder Datei.',
+    ],
+    'missing' => [
+        'intro' => 'Verweise in deinen Inhalten und Templates auf Dateien, die nicht existieren. Öffne den Eintrag, um eine andere Datei zu wählen oder den Verweis zu entfernen. Diese Seite ändert selbst nichts.',
+        'progress' => 'Inhalte werden geprüft: :done von etwa :count Elementen',
+        'progress_count' => '{1} Inhalte werden geprüft: 1 Element|[2,*] Inhalte werden geprüft: :count Elemente',
+        'empty' => 'Keine Verweise auf fehlende Dateien gefunden.',
+        'summary' => '{1} 1 fehlende Datei|[2,*] :count fehlende Dateien',
+        'elsewhere' => 'Es gibt eine Datei mit demselben Namen:',
+        'again' => 'Erneut prüfen',
+    ],
     'log' => [
         'title' => 'Protokoll',
         'view' => 'Protokoll ansehen',
@@ -271,6 +332,9 @@ return [
         'restored_on_unknown' => 'Wiederhergestellt am :date',
         'missing' => 'Existiert nicht mehr',
         'empty' => 'Es wurde noch nichts protokolliert.',
+        'restore' => 'Wiederherstellen',
+        'file_restored' => 'Die Datei wurde wiederhergestellt.',
+        'kept_until' => 'Im Papierkorb bis :date',
     ],
 
     'export' => [
@@ -307,13 +371,28 @@ return [
         'failed' => 'Die Zahlen konnten nicht geladen werden.',
     ],
 
+    'in_use' => [
+        'single' => '{1} Dieses Asset wird noch an 1 Stelle verwendet:|[2,*] Dieses Asset wird noch an :count Stellen verwendet:',
+        'several' => '{1} 1 dieser Assets wird noch verwendet:|[2,*] :count dieser Assets werden noch verwendet:',
+        'more' => 'und noch :count',
+        'blocked' => 'Assets, die noch verwendet werden, können nicht gelöscht werden.',
+    ],
     'errors' => [
         'stale_index' => 'Die Nutzungsdaten sind veraltet. Aktualisiere sie, bevor du etwas löschst.',
-        'no_usage_data' => 'Es gibt noch keine Nutzungsdaten, daher ist von nichts bekannt, dass es unbenutzt ist. Aktualisiere sie, bevor du etwas löschst.',
-        'asset_is_used' => 'Dieses Asset wird an :count Stellen verwendet und wurde nicht gelöscht.',
+        'no_usage_data' => 'Es gibt noch keine Nutzungsdaten, daher ist nicht bekannt, welche Assets unbenutzt sind. Aktualisiere sie, bevor du etwas löschst.',
+        'asset_is_used' => '{1} Dieses Asset wird an 1 Stelle verwendet und wurde nicht gelöscht.|[2,*] Dieses Asset wird an :count Stellen verwendet und wurde nicht gelöscht.',
         'asset_ignored' => 'Dieses Asset ist durch die `ignore`-Konfiguration geschützt und wurde nicht gelöscht.',
         'asset_too_new' => 'Dieses Asset wurde vor weniger als :days Tagen hochgeladen und wurde nicht gelöscht.',
+        'not_identical' => 'Diese Dateien sind nicht mehr gleich, daher wurde nichts geändert.',
+        'busy' => 'Gerade werden Dateien gelöscht oder wiederhergestellt. Versuche es gleich noch einmal.',
         'asset_missing' => 'Dieses Asset existiert nicht mehr.',
+        'delete_cancelled' => 'Das Löschen wurde von der Website oder einem anderen Addon abgebrochen.',
+        'save_cancelled' => 'Die Änderung wurde nicht gespeichert: Sie wurde von der Website oder einem anderen Addon abgebrochen.',
+        'trash_failed' => 'Die Datei konnte nicht in den Papierkorb verschoben werden und wurde nicht gelöscht.',
+        'trash_missing' => 'Diese Datei ist nicht mehr im Papierkorb.',
+        'trash_container_missing' => 'Der Container dieser Datei existiert nicht mehr oder ist für dieses Addon nicht aktiviert.',
+        'trash_path_taken' => 'Unter diesem Pfad liegt eine andere Datei. Benenne sie zuerst um oder lösche sie.',
+        'trash_restore_failed' => 'Die Datei konnte nicht wiederhergestellt werden. Sie ist noch im Papierkorb.',
     ],
 
 ];

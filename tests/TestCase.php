@@ -42,7 +42,18 @@ abstract class TestCase extends AddonTestCase
             File::deleteDirectory(resource_path($directory));
         }
 
+        // User groups are kept in one file, next to the roles.
+        File::delete(resource_path('users/groups.yaml'));
+
         File::delete(config_path('statamic/asset-usage.php'));
+    }
+
+    /** A published config is read while the next test boots, which is before its setUp() could delete it. */
+    protected function tearDown(): void
+    {
+        File::delete(config_path('statamic/asset-usage.php'));
+
+        parent::tearDown();
     }
 
     protected function getEnvironmentSetUp($app)

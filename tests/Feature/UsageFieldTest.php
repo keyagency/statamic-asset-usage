@@ -97,6 +97,7 @@ class UsageFieldTest extends TestCase
         $this->assertSame(1, $meta['count']);
         $this->assertSame('Home', $meta['usages'][0]['title']);
         $this->assertSame('hero', $meta['usages'][0]['field']);
+        $this->assertSame('Pages', $meta['usages'][0]['type_label']);
     }
 
     #[Test]

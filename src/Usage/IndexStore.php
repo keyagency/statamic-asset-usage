@@ -3,6 +3,7 @@
 namespace KeyAgency\AssetUsage\Usage;
 
 use Carbon\Carbon;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use KeyAgency\AssetUsage\Support\Run;
@@ -16,7 +17,8 @@ use Statamic\Facades\Blink;
  */
 class IndexStore
 {
-    public const VERSION = 1;
+    /** Raise it when the format or what counts as a reference changes: older indexes then read as out of date. */
+    public const VERSION = 2;
 
     private const BLINK_KEY = 'asset-usage-index';
 
@@ -91,6 +93,7 @@ class IndexStore
             'containers' => $payload['containers'] ?? [],
             'scan_urls' => $payload['scan_urls'] ?? null,
             'scanned_types' => $payload['scanned_types'] ?? [],
+            'template_paths' => $payload['template_paths'] ?? null,
             'include_working_copies' => $payload['include_working_copies'] ?? null,
             'items_scanned' => $payload['items_scanned'] ?? 0,
         ];
@@ -134,6 +137,7 @@ class IndexStore
 
         return $meta['scan_urls'] !== Settings::scansUrls()
             || $meta['scanned_types'] !== Settings::scannedTypes()
+            || $meta['template_paths'] !== Settings::templatePaths()
             || $meta['include_working_copies'] !== Settings::includesWorkingCopies();
     }
 
@@ -155,9 +159,14 @@ class IndexStore
         return $builtAt !== null && Carbon::parse($builtAt)->lt(now()->subDays($days));
     }
 
+    /** What was saved while this index was being built is applied to it first. */
     public function write(UsageIndex $index, array $meta = []): void
     {
         $this->locked(function () use ($index, $meta) {
+            $this->forgetCached();
+
+            IndexChanges::apply($index, $this->payload()['changes'] ?? []);
+
             $this->put(array_merge([
                 'version' => self::VERSION,
                 'state' => self::STATE_READY,
@@ -168,12 +177,15 @@ class IndexStore
     }
 
     /**
-     * Apply a change to the stored index under the lock, so two content saves
-     * landing at the same time can't overwrite each other's work.
+     * Apply changes to the stored index under the lock, so two content saves
+     * landing at the same time can't overwrite each other's work. During a
+     * rebuild they are kept as well, for write() to apply to the new index.
+     *
+     * @param  array<int, array>  $changes  from IndexChanges
      */
-    public function mutate(callable $callback): void
+    public function change(array $changes): void
     {
-        $this->locked(function () use ($callback) {
+        $this->locked(function () use ($changes) {
             $this->forgetCached();
 
             if (! $this->exists()) {
@@ -183,7 +195,11 @@ class IndexStore
             $payload = $this->payload();
             $index = UsageIndex::fromArray($payload ?? []);
 
-            $callback($index);
+            IndexChanges::apply($index, $changes);
+
+            if (($payload['state'] ?? null) === self::STATE_BUILDING) {
+                $payload['changes'] = IndexChanges::merge($payload['changes'] ?? [], $changes);
+            }
 
             // items_scanned stays what the last full build counted: the build's progress is estimated from it.
             $this->put(array_merge($payload ?? [], $index->toArray()));
@@ -197,13 +213,16 @@ class IndexStore
     public function markBuilding(): void
     {
         $this->locked(function () {
+            $this->forgetCached();
+
             $payload = $this->payload() ?? array_merge($this->settingsMeta(), [
                 'version' => self::VERSION,
                 'usages' => [],
                 'items' => [],
             ]);
 
-            $this->put(array_merge($payload, ['state' => self::STATE_BUILDING]));
+            // Changes from before this build are in the content it is about to read.
+            $this->put(array_merge(Arr::except($payload, 'changes'), ['state' => self::STATE_BUILDING]));
         });
     }
 
@@ -228,7 +247,7 @@ class IndexStore
                 return;
             }
 
-            $this->put(array_merge($payload, ['state' => self::STATE_READY]));
+            $this->put(array_merge(Arr::except($payload, 'changes'), ['state' => self::STATE_READY]));
         });
     }
 
@@ -242,6 +261,7 @@ class IndexStore
             'containers' => Containers::enabled()->map->handle()->all(),
             'scan_urls' => Settings::scansUrls(),
             'scanned_types' => Settings::scannedTypes(),
+            'template_paths' => Settings::templatePaths(),
             'include_working_copies' => Settings::includesWorkingCopies(),
         ];
     }

@@ -66,7 +66,7 @@ export default {
                     <span v-else v-text="usage.title" />
 
                     <span class="text-xs text-gray-500 dark:text-gray-400">
-                        {{ __('asset-usage::messages.field_label') }}: <code v-text="usage.field" />
+                        {{ usage.type === 'template' ? __('asset-usage::messages.line_label') : __('asset-usage::messages.field_label') }}: <code v-text="usage.field" />
                     </span>
                 </li>
             </ul>

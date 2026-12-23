@@ -2,8 +2,12 @@
 
 namespace KeyAgency\AssetUsage\Usage;
 
+use Statamic\Fieldtypes\Sets;
+
 /**
- * Pulls the `default` values out of a blueprint or fieldset.
+ * Pulls the values out of a blueprint or fieldset that can hold an asset: the
+ * `default` of a field, the images on a field's options and the preview images
+ * of its sets.
  *
  * A default holds an asset until something is saved over it, and on a field
  * nobody ever touches it holds it for good, so it counts as usage just like a
@@ -16,7 +20,7 @@ namespace KeyAgency\AssetUsage\Usage;
 final class BlueprintDefaults
 {
     /**
-     * @return array<string, mixed> dotted field handle => default value
+     * @return array<string, mixed> dotted field handle => value
      */
     public static function in(array $contents): array
     {
@@ -40,6 +44,16 @@ final class BlueprintDefaults
             $defaults[$handle] = $node['default'];
         }
 
+        foreach (is_array($node['options'] ?? null) ? $node['options'] : [] as $option) {
+            if (is_array($option) && ! empty($option['image'])) {
+                $defaults["{$handle}.options.".($option['key'] ?? '')] = $option['image'];
+            }
+        }
+
+        if (is_array($node['sets'] ?? null)) {
+            self::previews($node['sets'], $handle, $defaults);
+        }
+
         /*
          * Not into the default itself: it is recorded whole above and the
          * extractor walks nested arrays on its own, so descending into it only
@@ -50,6 +64,28 @@ final class BlueprintDefaults
         foreach ($node as $key => $value) {
             if ($key !== 'default' && is_array($value)) {
                 self::walk($value, $handle, $defaults);
+            }
+        }
+    }
+
+    /**
+     * Sets sit in groups, or directly under `sets` in blueprints from before
+     * groups existed. A preview image is stored relative to the folder the
+     * site has set for them, so it is made a full reference here.
+     *
+     * @param  array<string, mixed>  $defaults
+     */
+    private static function previews(array $sets, string $handle, array &$defaults): void
+    {
+        foreach ($sets as $name => $set) {
+            if (! is_array($set)) {
+                continue;
+            }
+
+            if (is_string($set['image'] ?? null) && $set['image'] !== '' && $config = Sets::previewImageConfig()) {
+                $folder = $config['folder'] ? trim($config['folder'], '/').'/' : '';
+
+                $defaults["{$handle}.{$name}"] = "asset::{$config['container']}::{$folder}{$set['image']}";
             }
         }
     }

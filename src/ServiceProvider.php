@@ -3,12 +3,14 @@
 namespace KeyAgency\AssetUsage;
 
 use Illuminate\Console\Scheduling\Schedule;
+use KeyAgency\AssetUsage\Actions\DeleteAsset;
 use KeyAgency\AssetUsage\Console\Commands\AnalyzeCommand;
 use KeyAgency\AssetUsage\Console\Commands\CompressCommand;
 use KeyAgency\AssetUsage\Console\Commands\DoctorCommand;
 use KeyAgency\AssetUsage\Console\Commands\IndexCommand;
 use KeyAgency\AssetUsage\Console\Commands\LogCommand;
 use KeyAgency\AssetUsage\Console\Commands\PruneOriginalsCommand;
+use KeyAgency\AssetUsage\Console\Commands\PruneTrashCommand;
 use KeyAgency\AssetUsage\Console\Commands\UnusedCommand;
 use KeyAgency\AssetUsage\Fieldtypes\AssetUsage;
 use KeyAgency\AssetUsage\Listeners\AnalyzeUploadedImage;
@@ -33,6 +35,8 @@ class ServiceProvider extends AddonServiceProvider
 
     public const PERMISSION_DELETE = 'delete unused assets';
 
+    public const PERMISSION_DUPLICATES = 'delete duplicate assets';
+
     public const PERMISSION_COMPRESS = 'compress assets';
 
     public const PERMISSION_LOG = 'view asset log';
@@ -55,6 +59,10 @@ class ServiceProvider extends AddonServiceProvider
     // Statamic would use the package name; the views follow the slug like the lang files do.
     protected $viewNamespace = 'asset-usage';
 
+    protected $actions = [
+        DeleteAsset::class,
+    ];
+
     protected $fieldtypes = [
         AssetUsage::class,
     ];
@@ -74,6 +82,7 @@ class ServiceProvider extends AddonServiceProvider
         IndexCommand::class,
         LogCommand::class,
         PruneOriginalsCommand::class,
+        PruneTrashCommand::class,
         UnusedCommand::class,
     ];
 
@@ -121,6 +130,8 @@ class ServiceProvider extends AddonServiceProvider
                 ->children([
                     Permission::make(self::PERMISSION_DELETE)
                         ->label(__('asset-usage::messages.permissions.delete')),
+                    Permission::make(self::PERMISSION_DUPLICATES)
+                        ->label(__('asset-usage::messages.permissions.duplicates')),
                     Permission::make(self::PERMISSION_COMPRESS)
                         ->label(__('asset-usage::messages.permissions.compress')),
                     Permission::make(self::PERMISSION_LOG)
@@ -142,16 +153,19 @@ class ServiceProvider extends AddonServiceProvider
                 Settings::compressionEnabled()
                     ? $nav->item(__('asset-usage::messages.nav.compression'))->route('asset-usage.compression')->can(self::PERMISSION_COMPRESS)
                     : null,
+                $nav->item(__('asset-usage::messages.nav.duplicates'))->route('asset-usage.duplicates')->can(self::PERMISSION_VIEW),
+                $nav->item(__('asset-usage::messages.nav.missing'))->route('asset-usage.missing')->can(self::PERMISSION_VIEW),
                 $nav->item(__('asset-usage::messages.nav.log'))->route('asset-usage.log')->can(self::PERMISSION_LOG),
             ])));
         });
     }
 
-    /** Runs with the site's own scheduler; without one, originals are kept until pruned by hand. */
+    /** Runs with the site's own scheduler; without one, originals and deleted files are kept until pruned by hand. */
     protected function registerSchedule(): void
     {
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
             $schedule->command(PruneOriginalsCommand::class)->daily();
+            $schedule->command(PruneTrashCommand::class)->daily();
         });
     }
 

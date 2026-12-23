@@ -2,9 +2,11 @@
 
 namespace KeyAgency\AssetUsage\Tests\Feature;
 
+use Closure;
 use KeyAgency\AssetUsage\Tests\TestCase;
 use KeyAgency\AssetUsage\Usage\IndexBuilder;
 use KeyAgency\AssetUsage\Usage\IndexStore;
+use KeyAgency\AssetUsage\Usage\ItemUsageUpdater;
 use PHPUnit\Framework\Attributes\Test;
 use Statamic\Facades\Addon;
 use Statamic\Facades\Asset;
@@ -17,6 +19,7 @@ use Statamic\Facades\Nav;
 use Statamic\Facades\Site;
 use Statamic\Facades\Taxonomy;
 use Statamic\Facades\User;
+use Statamic\Facades\UserGroup;
 
 class IncrementalUpdateTest extends TestCase
 {
@@ -619,5 +622,109 @@ class IncrementalUpdateTest extends TestCase
 
         $this->assertFalse($this->index()->isUsed('assets::img/placeholder.jpg'));
         $this->assertTrue($this->index()->isUsed('assets::img/archived.jpg'));
+    }
+
+    /** Runs a build and calls back once, after the first entry has been read. */
+    private function buildWhile(Closure $change): void
+    {
+        $done = false;
+
+        (new IndexBuilder(new IndexStore))->build(function ($item) use (&$done, $change) {
+            if (! $done && $item->type === 'entry') {
+                $done = true;
+                $change();
+            }
+        });
+
+        $this->assertTrue($done);
+    }
+
+    #[Test]
+    public function an_entry_saved_during_a_rebuild_is_kept()
+    {
+        $this->makeContainer('assets', ['img/old.jpg', 'img/new.jpg']);
+        $entry = $this->makeEntry('home', ['title' => 'Home', 'hero' => 'img/old.jpg']);
+        $this->build();
+
+        $this->buildWhile(fn () => Entry::find($entry->id())->set('hero', 'img/new.jpg')->save());
+
+        $this->assertTrue($this->index()->isUsed('assets::img/new.jpg'));
+        $this->assertFalse($this->index()->isUsed('assets::img/old.jpg'));
+    }
+
+    #[Test]
+    public function an_entry_saved_during_the_first_build_is_kept()
+    {
+        $this->makeContainer('assets', ['img/new.jpg']);
+        $entry = $this->makeEntry('home', ['title' => 'Home']);
+        (new IndexStore)->delete();
+
+        $this->buildWhile(fn () => Entry::find($entry->id())->set('hero', 'img/new.jpg')->save());
+
+        $this->assertTrue($this->index()->isUsed('assets::img/new.jpg'));
+    }
+
+    #[Test]
+    public function content_deleted_during_a_rebuild_does_not_come_back()
+    {
+        $this->makeContainer('assets', ['img/photo.jpg']);
+        $entry = $this->makeEntry('home', ['title' => 'Home', 'hero' => 'img/photo.jpg']);
+        $this->build();
+
+        $this->buildWhile(fn () => Entry::find($entry->id())->delete());
+
+        $this->assertFalse($this->index()->isUsed('assets::img/photo.jpg'));
+    }
+
+    #[Test]
+    public function an_asset_deleted_during_a_rebuild_does_not_come_back()
+    {
+        $this->makeContainer('assets', ['img/photo.jpg']);
+        $this->makeAsset('assets', 'img/photo.jpg');
+        $this->makeEntry('home', ['title' => 'Home', 'hero' => 'img/photo.jpg']);
+        $this->build();
+
+        $this->buildWhile(fn () => (new ItemUsageUpdater(new IndexStore))->forgetAssets('assets::img/photo.jpg'));
+
+        $this->assertFalse($this->index()->isUsed('assets::img/photo.jpg'));
+    }
+
+    #[Test]
+    public function changes_made_during_a_rebuild_are_not_kept_once_it_is_done()
+    {
+        $this->makeContainer('assets', ['img/new.jpg']);
+        $entry = $this->makeEntry('home', ['title' => 'Home']);
+        $this->build();
+
+        $this->buildWhile(fn () => Entry::find($entry->id())->set('hero', 'img/new.jpg')->save());
+
+        $this->assertArrayNotHasKey('changes', (new IndexStore)->payload());
+    }
+
+    #[Test]
+    public function saving_and_deleting_a_user_group_updates_the_index()
+    {
+        $this->makeContainer('assets', ['img/logo.jpg']);
+        $this->build();
+
+        $group = UserGroup::make()->handle('team')->data(['logo' => 'img/logo.jpg']);
+        $group->save();
+        $this->assertTrue($this->index()->isUsed('assets::img/logo.jpg'));
+
+        $group->delete();
+        $this->assertFalse($this->index()->isUsed('assets::img/logo.jpg'));
+    }
+
+    #[Test]
+    public function renaming_a_user_group_leaves_nothing_behind_under_its_old_handle()
+    {
+        $this->makeContainer('assets', ['img/logo.jpg']);
+        $this->build();
+
+        $group = UserGroup::make()->handle('team')->data(['logo' => 'img/logo.jpg']);
+        $group->save();
+        $group->handle('crew')->save();
+
+        $this->assertSame(['crew'], array_map(fn ($usage) => $usage->key, $this->index()->for('assets::img/logo.jpg')));
     }
 }

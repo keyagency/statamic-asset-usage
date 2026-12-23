@@ -5,6 +5,7 @@ namespace KeyAgency\AssetUsage\Compression;
 use Carbon\Carbon;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\File;
+use KeyAgency\AssetUsage\Support\AssetCopy;
 use KeyAgency\AssetUsage\Support\Settings;
 use Statamic\Contracts\Assets\Asset;
 use Statamic\Support\Str;
@@ -115,38 +116,12 @@ class Backups
         File::put($this->metaPath($asset), json_encode(['compressed_at' => now()->toIso8601String()] + $meta));
     }
 
-    /**
-     * Copied to a temp file, checked against the size on the disk and only
-     * then moved into place, so a copy that dies halfway (a full disk) never
-     * passes for the original.
-     */
     private function copyOriginal(Asset $asset): void
     {
-        $path = $this->path($asset);
-        $temp = $path.'.'.bin2hex(random_bytes(4)).'.tmp';
-
         try {
-            File::ensureDirectoryExists(dirname($path));
-
-            $source = $asset->disk()->filesystem()->readStream($asset->path());
-            $target = fopen($temp, 'wb');
-
-            try {
-                $copied = is_resource($source) && is_resource($target) ? stream_copy_to_stream($source, $target) : false;
-            } finally {
-                is_resource($source) && fclose($source);
-                is_resource($target) && fclose($target);
-            }
-
-            if ($copied === false || $copied !== (int) $asset->disk()->size($asset->path())) {
-                throw new BackupFailed("The original of {$asset->id()} could not be copied completely.");
-            }
-
-            File::move($temp, $path);
+            AssetCopy::to($asset, $this->path($asset));
         } catch (Throwable $e) {
-            File::delete($temp);
-
-            throw $e instanceof BackupFailed ? $e : new BackupFailed($e->getMessage(), previous: $e);
+            throw new BackupFailed($e->getMessage(), previous: $e);
         }
     }
 
@@ -156,6 +131,8 @@ class Backups
      */
     public function markCompressed(Asset $asset, string $version): void
     {
+        File::ensureDirectoryExists(dirname($this->metaPath($asset)));
+
         File::put($this->metaPath($asset), json_encode(array_merge($this->meta($asset), [
             'version' => $version,
         ])));

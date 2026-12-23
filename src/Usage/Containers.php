@@ -17,6 +17,9 @@ final class Containers
     /** @var array<string, string[]> path => container handles that hold that path */
     private array $paths;
 
+    /** @var array<string, int[]> container handle => the lengths its paths have, longest first */
+    private array $pathLengths;
+
     /** @var array<int, array{prefix: string, container: string}> longest prefix first */
     private array $urlPrefixes;
 
@@ -26,6 +29,7 @@ final class Containers
     public function __construct(private readonly Collection $containers)
     {
         $this->paths = $this->buildPaths();
+        $this->pathLengths = $this->buildPathLengths();
         $this->urlPrefixes = $this->buildUrlPrefixes();
     }
 
@@ -123,13 +127,56 @@ final class Containers
     {
         $path = ltrim(rawurldecode(trim($path)), '/');
 
-        if (! in_array($container, $this->handles(), true)) {
+        return $this->holds($container, $path) ? new Reference($container, $path) : null;
+    }
+
+    /**
+     * The asset whose path starts at `$offset` in a longer text, the longest
+     * one when several do. Read as it is and URL-decoded, because a file name
+     * can hold a literal percent sign.
+     */
+    public function startingWith(string $container, string $text, int $offset): ?Reference
+    {
+        if (! $lengths = $this->pathLengths[$container] ?? null) {
             return null;
         }
 
-        return isset($this->paths[$path]) && in_array($container, $this->paths[$path], true)
-            ? new Reference($container, $path)
-            : null;
+        // An encoded byte takes three characters. The rest is room to see what follows the path.
+        $raw = ltrim(substr($text, $offset, $lengths[0] * 3 + 32), '/');
+        $found = null;
+
+        foreach (array_unique([$raw, rawurldecode($raw)]) as $candidate) {
+            foreach ($lengths as $length) {
+                if ($length > strlen($candidate)) {
+                    continue;
+                }
+
+                if ($found !== null && $length <= strlen($found)) {
+                    break;
+                }
+
+                $path = substr($candidate, 0, $length);
+
+                if ($this->holds($container, $path) && ! self::continues(substr($candidate, $length, 16))) {
+                    $found = $path;
+
+                    break;
+                }
+            }
+        }
+
+        return $found === null ? null : new Reference($container, $found);
+    }
+
+    /** Whether the text after a path is more of a longer file name, so `photo.jp` isn't found in `photo.jpg`. */
+    private static function continues(string $rest): bool
+    {
+        return preg_match('/^[.\-_\/]*[\pL\pN]/u', mb_scrub($rest, 'UTF-8')) === 1;
+    }
+
+    private function holds(string $container, string $path): bool
+    {
+        return isset($this->paths[$path]) && in_array($container, $this->paths[$path], true);
     }
 
     /**
@@ -138,6 +185,29 @@ final class Containers
     public function urlPrefixes(): array
     {
         return $this->urlPrefixes;
+    }
+
+    /**
+     * How code refers to a container besides a URL: by the URL without its first
+     * slash (`asset('assets/a.jpg')`) and by handle (`assets::a.jpg`).
+     *
+     * @return array<string, string> prefix => container handle
+     */
+    public function codePrefixes(): array
+    {
+        $prefixes = [];
+
+        foreach ($this->urlPrefixes as ['prefix' => $prefix, 'container' => $container]) {
+            if (str_starts_with($prefix, '/')) {
+                $prefixes[ltrim($prefix, '/')] ??= $container;
+            }
+        }
+
+        foreach ($this->handles() as $handle) {
+            $prefixes[$handle.'::'] = $handle;
+        }
+
+        return $prefixes;
     }
 
     /**
@@ -167,6 +237,26 @@ final class Containers
         }
 
         return $paths;
+    }
+
+    /**
+     * @return array<string, int[]>
+     */
+    private function buildPathLengths(): array
+    {
+        $lengths = [];
+
+        foreach ($this->paths as $path => $containers) {
+            foreach ($containers as $container) {
+                $lengths[$container][strlen((string) $path)] = true;
+            }
+        }
+
+        return array_map(function (array $found) {
+            krsort($found);
+
+            return array_keys($found);
+        }, $lengths);
     }
 
     /**

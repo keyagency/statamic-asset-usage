@@ -5,7 +5,14 @@ namespace KeyAgency\AssetUsage\Console\Commands;
 use Illuminate\Console\Command;
 use KeyAgency\AssetUsage\Console\Commands\Concerns\BuildsIndexWithProgress;
 use KeyAgency\AssetUsage\Log\Source;
+use KeyAgency\AssetUsage\Support\Defaults;
+use KeyAgency\AssetUsage\Support\FileLock;
+use KeyAgency\AssetUsage\Support\FilesBusy;
+use KeyAgency\AssetUsage\Support\Settings;
+use KeyAgency\AssetUsage\Trash\Trash;
+use KeyAgency\AssetUsage\Trash\TrashFailed;
 use KeyAgency\AssetUsage\Usage\Containers;
+use KeyAgency\AssetUsage\Usage\FreshUsages;
 use KeyAgency\AssetUsage\Usage\IndexBuilder;
 use KeyAgency\AssetUsage\Usage\IndexStore;
 use KeyAgency\AssetUsage\Usage\Unused;
@@ -20,6 +27,9 @@ use Statamic\Support\Str;
 class UnusedCommand extends Command
 {
     use BuildsIndexWithProgress, RunsInPlease;
+
+    /** How many are deleted at most before the content is read again and someone else gets a turn. */
+    private const BATCH = 100;
 
     protected $signature = 'statamic:asset-usage:unused
         {--container= : Only look at one asset container}
@@ -59,14 +69,14 @@ class UnusedCommand extends Command
         $unused = Unused::make($store);
         $assets = $this->assets($unused, $container);
 
-        if ($assets === []) {
-            $this->components->info('Every asset is used somewhere.');
+        if ($this->option('json')) {
+            $this->line(json_encode(array_map(fn ($asset) => $asset->id(), $assets)));
 
             return self::SUCCESS;
         }
 
-        if ($this->option('json')) {
-            $this->line(json_encode(array_map(fn ($asset) => $asset->id(), $assets)));
+        if ($assets === []) {
+            $this->components->info('No unused assets found.');
 
             return self::SUCCESS;
         }
@@ -82,13 +92,13 @@ class UnusedCommand extends Command
         );
 
         $this->components->info(sprintf('%d unused %s.', count($assets), Str::plural('asset', count($assets))));
-        $this->components->warn('"Unused" means no reference was found in the content that gets scanned. Templates, Glide URLs and data an addon keeps in its own store are not visible here, so check those before deleting.');
+        $this->components->warn('"Unused" means no reference was found in the content and templates that get scanned. Files that a template shows through a whole folder, file names it puts together itself, Glide URLs and data an addon keeps in its own store are not visible here, so check those before deleting.');
 
         if (! $this->option('delete')) {
             return self::SUCCESS;
         }
 
-        return $this->delete($assets, $unused);
+        return $this->delete($assets, $store);
     }
 
     private function rebuildIndex(): void
@@ -147,31 +157,45 @@ class UnusedCommand extends Command
     /**
      * @param  \Statamic\Contracts\Assets\Asset[]  $assets
      */
-    private function delete(array $assets, Unused $unused): int
+    private function delete(array $assets, IndexStore $store): int
     {
-        if (! $this->option('force') && ! $this->confirm(sprintf('Permanently delete these %d files?', count($assets)), false)) {
+        $days = Settings::trashDays();
+        $question = $days === 0 ? 'Permanently delete these %d files?' : 'Move these %d files to the trash?';
+
+        if (! $this->option('force') && ! $this->confirm(sprintf($question, count($assets)), false)) {
             $this->components->warn('Nothing was deleted.');
 
             return self::SUCCESS;
         }
 
+        /*
+         * Content is read again right before deleting: it can have changed
+         * without the index hearing about it, or while the operator was reading
+         * the list.
+         */
+        $this->components->info('Checking the content once more and deleting.');
+
         $deleted = 0;
         $skipped = [];
 
-        $this->withProgressBar($assets, function ($asset) use ($unused, &$deleted, &$skipped) {
-            /*
-             * Re-checked right before deleting: the index could have been
-             * patched by a content save while the operator was reading the list.
-             * Reported after the bar, which a warning would break up.
-             */
-            if ($blocker = $unused->blocker($asset, 'en')) {
-                $skipped[] = "{$asset->id()}: {$blocker}";
+        $this->withProgressBar(count($assets), function ($bar) use ($assets, $store, &$deleted, &$skipped) {
+            while ($assets) {
+                $batch = array_slice($assets, 0, self::BATCH);
 
-                return;
+                try {
+                    $results = FileLock::during(fn () => $this->deleteBatch($batch, $store, $bar));
+                } catch (FilesBusy $e) {
+                    $results = array_fill(0, count($batch), $e->translated('en'));
+                    $bar->advance(count($batch));
+                }
+
+                // Reported after the bar, which a warning would break up.
+                foreach ($results as $i => $reason) {
+                    $reason === null ? $deleted++ : $skipped[] = "{$batch[$i]->id()}: {$reason}";
+                }
+
+                $assets = array_slice($assets, count($results));
             }
-
-            Source::during(Source::CLI, fn () => $asset->delete());
-            $deleted++;
         });
 
         $this->newLine(2);
@@ -182,7 +206,59 @@ class UnusedCommand extends Command
 
         $this->components->info(sprintf('%d %s deleted.', $deleted, Str::plural('asset', $deleted)));
 
+        if ($deleted && $days !== 0) {
+            $this->components->info($days === null
+                ? 'They can be restored from the Log in the Control Panel.'
+                : "They can be restored from the Log in the Control Panel for {$days} days.");
+        }
+
         return self::SUCCESS;
+    }
+
+    /**
+     * Files on a remote disk can take long to keep, so this can end before the
+     * whole batch is done. It always gets to at least one.
+     *
+     * @param  \Statamic\Contracts\Assets\Asset[]  $batch
+     * @return array<int, string|null> for each asset it got to, why it is still there, or null when it is gone
+     */
+    private function deleteBatch(array $batch, IndexStore $store, $bar): array
+    {
+        FreshUsages::refresh($store, array_map(fn ($asset) => $asset->id(), $batch));
+
+        $unused = Unused::make($store);
+        $until = microtime(true) + Defaults::$deleteSeconds;
+        $results = [];
+
+        foreach ($batch as $asset) {
+            $results[] = $this->deleteAsset($asset, $unused);
+            $bar->advance();
+
+            if (microtime(true) >= $until) {
+                break;
+            }
+        }
+
+        return $results;
+    }
+
+    /** @return string|null why it is still there, or null when it is gone */
+    private function deleteAsset($asset, Unused $unused): ?string
+    {
+        // A merge of duplicates can have deleted it since the list was made.
+        if (! $asset->disk()->exists($asset->path())) {
+            return __('asset-usage::messages.errors.asset_missing', [], 'en');
+        }
+
+        if ($blocker = $unused->blocker($asset, 'en')) {
+            return $blocker;
+        }
+
+        try {
+            return (new Trash)->delete($asset, Source::CLI) ? null : __('asset-usage::messages.errors.delete_cancelled', [], 'en');
+        } catch (TrashFailed $e) {
+            return $e->translated('en');
+        }
     }
 
     /**
